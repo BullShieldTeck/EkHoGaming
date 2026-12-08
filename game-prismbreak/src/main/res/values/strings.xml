@@ -1,0 +1,8 @@
+<resources>
+    <string name="prism_label_lives">VIES</string>
+    <string name="prism_hint_tap_launch">Touchez ou glissez pour lancer la balle</string>
+    <string name="prism_hint_magnet_release">Touchez pour libérer la balle aimantée</string>
+    <string name="prism_title_victory">NIVEAU TERMINÉ !</string>
+    <string name="prism_title_gameover">FIN DE PARTIE</string>
+    <string name="prism_title_campaign_complete">CAMPAGNE MAÎTRISÉE !</string>
+</resources>

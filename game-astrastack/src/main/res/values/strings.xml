@@ -1,0 +1,8 @@
+<resources>
+    <string name="astra_label_lines">LIGNES</string>
+    <string name="astra_hint_controls_touch">Glissez pour placer • Tap pour pivoter • ↓ pour poser</string>
+    <string name="astra_hint_controls_tilt">Penchez pour glisser • Tap pour pivoter • ↓ pour poser</string>
+    <string name="astra_title_victory">SECTEUR STABILISÉ !</string>
+    <string name="astra_title_gameover">MATRICE SATURÉE</string>
+    <string name="astra_title_campaign_complete">ANNEAU D\'ÉTHER RESTAURÉ !</string>
+</resources>
