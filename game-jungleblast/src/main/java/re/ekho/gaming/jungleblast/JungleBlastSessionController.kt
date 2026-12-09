@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import re.ekho.gaming.core.data.CustomThemeSpec
 import re.ekho.gaming.core.hub.HubGameBridge
@@ -89,6 +91,9 @@ class JungleBlastSessionController(
     private var lastRunWasEndless = false
     private var lastObservedEndlessWave = 1
     private var currentScreenJob: Job? = null
+    private val statsFlushMutex = Mutex()
+    private val celebratedBadgeIds = mutableSetOf<String>()
+    private val celebratedThemeIds = mutableSetOf<String>()
 
     private val gameEngine = GameEngine(
         onSoundEvent = { event -> handleGameSound(event) },
@@ -117,21 +122,27 @@ class JungleBlastSessionController(
         },
         onEndlessGameOver = { score, wave, blocksPlaced, lines, gems, maxCombo, perfectClears ->
             scope.launch {
-                val before = repository.progressFlow.first()
-                val streakBest = bridge.sharedAudio.value.bestStreakDays
-                repository.recordEndlessRun(
-                    score = score,
-                    wave = wave,
-                    blocksPlaced = blocksPlaced,
-                    linesCleared = lines,
-                    gemsCollected = gems,
-                    maxCombo = maxCombo,
-                    perfectClears = perfectClears
-                )
-                val after = repository.progressFlow.first()
-                bridge.onRecordDailyActivity()
-                evaluateAndShowCelebration(before, after, streakBest)
+                statsFlushMutex.withLock {
+                    val before = repository.progressFlow.first()
+                    val streakBest = bridge.sharedAudio.value.bestStreakDays
+                    repository.recordEndlessRun(
+                        score = score,
+                        wave = wave,
+                        blocksPlaced = blocksPlaced,
+                        linesCleared = lines,
+                        gemsCollected = gems,
+                        maxCombo = maxCombo,
+                        perfectClears = perfectClears
+                    )
+                    val after = repository.progressFlow.first()
+                    bridge.onRecordDailyActivity()
+                    evaluateAndShowCelebration(before, after, streakBest)
+                }
             }
+        },
+        onEndlessWaveCleared = { _, _, _, _ ->
+            flushLiveStats(countGamePlayed = false)
+            persistEndlessRunIfNeeded()
         }
     )
 
@@ -209,18 +220,24 @@ class JungleBlastSessionController(
     ) {
         val newThemes = if (after.totalStars > before.totalStars) {
             GameThemes.all.filter { theme ->
-                theme.requiredStars in (before.totalStars + 1)..after.totalStars
+                theme.requiredStars in (before.totalStars + 1)..after.totalStars &&
+                    theme.id !in celebratedThemeIds
             }
         } else {
             emptyList()
         }
         val beforeBadges = BadgeCatalog.unlockedIds(before, bestStreak)
         val afterBadges = BadgeCatalog.unlockedIds(after, bestStreak)
-        val newBadgeIds = afterBadges - beforeBadges
+        val newBadgeIds = (afterBadges - beforeBadges) - celebratedBadgeIds
         val newBadges = BadgeCatalog.all.filter { it.id in newBadgeIds }.map { it.toBadgeInfo() }
 
         if (newThemes.isNotEmpty() || newBadges.isNotEmpty()) {
-            _pendingCelebration.value = UnlockCelebration(newThemes = newThemes, newBadges = newBadges)
+            newThemes.forEach { celebratedThemeIds.add(it.id) }
+            newBadgeIds.forEach { celebratedBadgeIds.add(it) }
+            val existing = _pendingCelebration.value
+            val mergedThemes = ((existing?.newThemes.orEmpty()) + newThemes).distinctBy { it.id }
+            val mergedBadges = ((existing?.newBadges.orEmpty()) + newBadges).distinctBy { it.id }
+            _pendingCelebration.value = UnlockCelebration(newThemes = mergedThemes, newBadges = mergedBadges)
             bridge.soundEngine.playVictory()
             bridge.hapticHelper.mediumImpact()
         }
@@ -299,14 +316,32 @@ class JungleBlastSessionController(
         gameEngine.previewClearLines(slotIndex, anchorCol, anchorRow)
 
     fun placePiece(slotIndex: Int, anchorCol: Int, anchorRow: Int): Boolean {
+        val prevLines = _snapshot.value.linesClearedRun
+        val prevGems = _snapshot.value.gemsCollectedRun
         val ok = gameEngine.placePiece(slotIndex, anchorCol, anchorRow)
         if (ok) {
             val snap = gameEngine.snapshot()
             _snapshot.value = snap
-            if (lastRunWasEndless && snap.isEndlessMode && snap.endlessWave != lastObservedEndlessWave) {
-                lastObservedEndlessWave = snap.endlessWave
+            if (snap.linesClearedRun > prevLines || snap.gemsCollectedRun > prevGems) {
+                flushLiveStats(countGamePlayed = false)
+            }
+            if (lastRunWasEndless && snap.isEndlessMode) {
+                if (snap.endlessWave != lastObservedEndlessWave) {
+                    lastObservedEndlessWave = snap.endlessWave
+                }
                 persistEndlessRunIfNeeded()
             }
+        }
+        return ok
+    }
+
+    fun advanceEndlessWave(): Boolean {
+        val ok = gameEngine.advanceEndlessWave()
+        if (ok) {
+            val snap = gameEngine.snapshot()
+            _snapshot.value = snap
+            lastObservedEndlessWave = snap.endlessWave
+            persistEndlessRunIfNeeded()
         }
         return ok
     }
@@ -333,6 +368,7 @@ class JungleBlastSessionController(
         val ok = gameEngine.useCocoBomb(col, row)
         if (ok) {
             _snapshot.value = gameEngine.snapshot()
+            flushLiveStats(countGamePlayed = false)
             persistEndlessRunIfNeeded()
         }
         return ok
@@ -520,22 +556,24 @@ class JungleBlastSessionController(
             delta.perfectClears == 0 && delta.bossesDefeated == 0 && !isEndless && !countGamePlayed
         ) return
         scope.launch {
-            val before = repository.progressFlow.first()
-            val bestStreak = bridge.sharedAudio.value.bestStreakDays
-            repository.recordIncrementalStats(
-                blocksPlaced = delta.blocksPlaced,
-                linesCleared = delta.linesCleared,
-                gemsCollected = delta.gemsCollected,
-                perfectClears = delta.perfectClears,
-                maxCombo = delta.maxCombo,
-                bossesDefeated = delta.bossesDefeated,
-                isEndless = isEndless,
-                endlessScore = snap.score,
-                endlessWave = snap.endlessWave,
-                countGamePlayed = countGamePlayed
-            )
-            val after = repository.progressFlow.first()
-            evaluateAndShowCelebration(before, after, bestStreak)
+            statsFlushMutex.withLock {
+                val before = repository.progressFlow.first()
+                val bestStreak = bridge.sharedAudio.value.bestStreakDays
+                repository.recordIncrementalStats(
+                    blocksPlaced = delta.blocksPlaced,
+                    linesCleared = delta.linesCleared,
+                    gemsCollected = delta.gemsCollected,
+                    perfectClears = delta.perfectClears,
+                    maxCombo = delta.maxCombo,
+                    bossesDefeated = delta.bossesDefeated,
+                    isEndless = isEndless,
+                    endlessScore = snap.score,
+                    endlessWave = snap.endlessWave,
+                    countGamePlayed = countGamePlayed
+                )
+                val after = repository.progressFlow.first()
+                evaluateAndShowCelebration(before, after, bestStreak)
+            }
         }
     }
 

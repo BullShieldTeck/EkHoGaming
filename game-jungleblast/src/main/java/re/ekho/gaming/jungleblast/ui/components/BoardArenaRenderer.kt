@@ -260,6 +260,7 @@ private fun DrawScope.drawJungleBlockCell(
         CellKind.VINE_BLOCK -> lerp(baseColor, Color(0xFF15803D), 0.35f)
         CellKind.GEM_BLOCK -> lerp(theme.accentSecondary, Color(0xFF10B981), 0.35f)
         CellKind.RELIC_BOMB -> theme.highlightGold
+        CellKind.STONE_BLOCK -> Color(0xFF475569)
         else -> baseColor
     }
     val tintColor = if (highlightedForClear) {
@@ -329,6 +330,21 @@ private fun DrawScope.drawJungleBlockCell(
             drawCircle(
                 color = Color(0xFFFEF08A),
                 radius = tileSize * 0.11f * pulse,
+                center = Offset(cx, cy)
+            )
+        }
+        CellKind.STONE_BLOCK -> {
+            val inset = tileSize * 0.18f
+            drawRoundRect(
+                color = Color(0xFFE2E8F0).copy(alpha = 0.72f),
+                topLeft = Offset(x + inset, y + inset),
+                size = Size(tileSize - inset * 2f, tileSize - inset * 2f),
+                cornerRadius = CornerRadius(tileSize * 0.1f, tileSize * 0.1f),
+                style = Stroke(width = tileSize * 0.09f)
+            )
+            drawCircle(
+                color = Color(0xFF22C55E).copy(alpha = 0.9f),
+                radius = tileSize * 0.10f,
                 center = Offset(cx, cy)
             )
         }

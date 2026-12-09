@@ -11,7 +11,8 @@ enum class CellKind {
     BLOCK,
     VINE_BLOCK,
     GEM_BLOCK,
-    RELIC_BOMB
+    RELIC_BOMB,
+    STONE_BLOCK
 }
 
 data class BoardCellState(
@@ -37,10 +38,33 @@ enum class GameStatus {
     READY,
     PLAYING,
     PAUSED,
+    WAVE_CLEAR,
     VICTORY,
     GAME_OVER,
     CAMPAIGN_COMPLETE
 }
+
+enum class EndlessWaveArchetype(val badgeLabel: String) {
+    CLASSIC_LINES("Lignes"),
+    EMERALD_HUNT("Chasse Émeraudes"),
+    CREEPING_VINES("Lianes Rampantes"),
+    STONE_RELICS("Pierres & Reliques"),
+    HEAVY_STORM("Tempête de Blocs"),
+    BOSS_GUARDIAN("Gardien Boss")
+}
+
+data class WaveClearSummary(
+    val completedWave: Int,
+    val nextWave: Int,
+    val bonusScore: Int,
+    val wasBoss: Boolean,
+    val bossName: String,
+    val rewardText: String,
+    val nextWaveTitle: String,
+    val nextWaveArchetypeLabel: String,
+    val nextWaveRule: String,
+    val nextIsBoss: Boolean
+)
 
 data class ParticleState(
     val x: Float,
@@ -99,7 +123,12 @@ data class LevelMetadata(
     val target2Stars: Int,
     val target3Stars: Int,
     val startShuffleCharges: Int,
-    val startBombCharges: Int
+    val startBombCharges: Int,
+    val waveArchetype: EndlessWaveArchetype = EndlessWaveArchetype.CLASSIC_LINES,
+    val vinePressureInterval: Int = 0,
+    val stoneCount: Int = 0,
+    val heavyPiecesBias: Float = 0f,
+    val scoreMultiplier: Float = 1f
 )
 
 data class GameRenderSnapshot(
@@ -122,6 +151,9 @@ data class GameRenderSnapshot(
     val needsRotationToFit: Boolean = false,
     val isEndlessMode: Boolean = false,
     val endlessWave: Int = 1,
+    val endlessWaveLines: Int = 0,
+    val endlessWaveGems: Int = 0,
+    val waveClearSummary: WaveClearSummary? = null,
     val status: GameStatus = GameStatus.READY,
     val starsEarned: Int = 0,
     val shakeIntensity: Float = 0f,

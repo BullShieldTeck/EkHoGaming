@@ -121,6 +121,7 @@ fun GameScreen(
     onUseShuffle: () -> Boolean,
     onUseCocoBomb: (col: Int, row: Int) -> Boolean,
     onTriggerLockedEnd: () -> Boolean,
+    onAdvanceEndlessWave: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
@@ -367,10 +368,39 @@ fun GameScreen(
                             trackColor = theme.bgTop
                         )
                     } else if (snapshot.isEndlessMode) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Arcade Infini • Record ${snapshot.bestScore}", style = MaterialTheme.typography.labelMedium, color = theme.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text("Lignes : ${snapshot.linesClearedRun}", style = MaterialTheme.typography.labelSmall, color = theme.accentSecondary, maxLines = 1)
+                        val meta = snapshot.levelMeta
+                        val (goalText, wavePct) = if (meta.targetGems > 0) {
+                            val gems = snapshot.endlessWaveGems.coerceAtMost(meta.targetGems)
+                            "Gemmes $gems/${meta.targetGems} • Record ${snapshot.bestScore}" to
+                                (gems.toFloat() / meta.targetGems.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        } else {
+                            val lines = snapshot.endlessWaveLines.coerceAtMost(meta.targetLines)
+                            "Lignes $lines/${meta.targetLines} • Record ${snapshot.bestScore}" to
+                                (lines.toFloat() / meta.targetLines.coerceAtLeast(1)).coerceIn(0f, 1f)
                         }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                text = "${meta.waveArchetype.badgeLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = theme.accentSecondary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = goalText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = theme.textPrimary,
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { wavePct },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                            color = theme.accentSecondary,
+                            trackColor = theme.bgTop
+                        )
                     } else {
                         val meta = snapshot.levelMeta
                         val goalText = buildString {
@@ -811,7 +841,7 @@ fun GameScreen(
                     ) {
                         QuickGuideLine(Icons.Rounded.RotateRight, "Rotation 90°", "Touchez une pièce du plateau pour la faire pivoter.", theme.accentPrimary, theme)
                         QuickGuideLine(Icons.Rounded.GridView, "Combos & Parfait", "Complétez lignes + colonnes d'un coup ou videz toute la grille (+1 200 pts).", theme.accentSecondary, theme)
-                        QuickGuideLine(Icons.Rounded.AutoAwesome, "Gemmes & Reliques", "Complétez la ligne d'une gemme pour l'extraire ; les bombes dorées explosent sur 3×3.", theme.positiveAccent, theme)
+                        QuickGuideLine(Icons.Rounded.AutoAwesome, "Gemmes, Reliques & Pierres", "Alignez une gemme pour l'extraire ; les Pierres Moussues demandent 2 coups (ou 1 Bombe).", theme.positiveAccent, theme)
                         QuickGuideLine(Icons.Rounded.LocalFireDepartment, "Bombe Coco & Mélanger", "Utilisez vos jokers en cas de plateau serré ou contre les Boss.", theme.highlightGold, theme)
                     }
                 },
@@ -827,6 +857,109 @@ fun GameScreen(
                     }
                 }
             )
+        }
+
+        // Wave Clear Popup (between Endless waves)
+        if (snapshot.status == GameStatus.WAVE_CLEAR) {
+            val summary = snapshot.waveClearSummary
+            if (summary != null) {
+                AlertDialog(
+                    onDismissRequest = {},
+                    containerColor = theme.surfaceElevated,
+                    title = {
+                        Text(
+                            text = if (summary.wasBoss) {
+                                "GARDIEN ${summary.bossName.uppercase()} VAINCU !"
+                            } else {
+                                "VAGUE ${summary.completedWave} TERMINÉE !"
+                            },
+                            color = if (summary.wasBoss) theme.highlightGold else theme.accentPrimary,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Bonus de vague",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = theme.textSecondary
+                                )
+                                Text(
+                                    text = "+${summary.bonusScore} pts",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = theme.highlightGold,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            if (summary.rewardText.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = theme.positiveAccent.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, theme.positiveAccent.copy(alpha = 0.55f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Récompense : ${summary.rewardText}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = theme.positiveAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = theme.surfaceCard,
+                                border = BorderStroke(
+                                    width = if (summary.nextIsBoss) 1.5.dp else 1.dp,
+                                    color = if (summary.nextIsBoss) theme.highlightGold else theme.cardBorder
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "À suivre : ${summary.nextWaveTitle}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (summary.nextIsBoss) theme.highlightGold else theme.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = summary.nextWaveRule,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = theme.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = onAdvanceEndlessWave,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = theme.accentPrimary,
+                                contentColor = theme.onAccentPrimary
+                            )
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Vague ${summary.nextWave}", fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = onQuitToMenu) {
+                            Text("Sauver & Quitter", color = theme.textSecondary)
+                        }
+                    }
+                )
+            }
         }
 
         // Victory Overlay

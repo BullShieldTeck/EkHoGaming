@@ -164,7 +164,7 @@ fun AboutScreen(
                         Text("Guide des Blocs, Gemmes & Jokers", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
                         GuideRow(Icons.Rounded.RotateRight, "Rotation libre 90°", "Touchez une pièce du plateau pour l'orienter à votre guise avant de la poser.", theme.accentPrimary, theme)
                         GuideRow(Icons.Rounded.GridView, "Combos & Tableau Parfait", "Complétez plusieurs lignes/colonnes à la fois ou videz la grille (+1 200 pts).", theme.accentSecondary, theme)
-                        GuideRow(Icons.Rounded.AutoAwesome, "Gemmes & Bombes Reliques", "Alignez une ligne sur une gemme pour la récolter ou faites exploser une bombe relique 3×3.", theme.positiveAccent, theme)
+                        GuideRow(Icons.Rounded.AutoAwesome, "Gemmes, Reliques & Pierres", "Alignez une gemme pour la récolter. Les Pierres Moussues se brisent en 2 coups (ou 1 Bombe).", theme.positiveAccent, theme)
                         GuideRow(Icons.Rounded.Shuffle, "Joker Mélanger", "Renouvelle instantanément les 3 pièces disponibles en main.", theme.accentSecondary, theme)
                         GuideRow(Icons.Rounded.LocalFireDepartment, "Joker Bombe Coco 3×3", "Nettoie une zone 3×3 au choix et inflige 1 dégât aux Gardiens Boss.", theme.highlightGold, theme)
                     }

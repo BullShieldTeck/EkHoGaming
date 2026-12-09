@@ -117,6 +117,7 @@ fun JungleBlastGameHost(
                 onUseShuffle = { controller.useShuffle() },
                 onUseCocoBomb = { col, row -> controller.useCocoBomb(col, row) },
                 onTriggerLockedEnd = { controller.triggerEndIfLocked() },
+                onAdvanceEndlessWave = { controller.advanceEndlessWave() },
                 onPause = { controller.pauseGame() },
                 onResume = { controller.resumeGame() },
                 onRestart = { controller.restartCurrentLevel() },

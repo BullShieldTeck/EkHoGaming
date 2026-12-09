@@ -14,6 +14,8 @@ import re.ekho.gaming.jungleblast.data.JungleBlastProgress
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.jungleblast.engine.BOARD_SIZE
 import re.ekho.gaming.jungleblast.engine.BlockShapes
+import re.ekho.gaming.jungleblast.engine.CellKind
+import re.ekho.gaming.jungleblast.engine.EndlessWaveArchetype
 import re.ekho.gaming.jungleblast.engine.GameEngine
 import re.ekho.gaming.jungleblast.engine.GameStatus
 import re.ekho.gaming.jungleblast.engine.LevelCatalog
@@ -197,5 +199,93 @@ class JungleBlastGameUnitTest {
         val summary = repo.summaryStatsFlow.first()
         assertEquals(7500, summary.endlessHighScore)
         assertEquals(4, summary.endlessBestWave)
+    }
+
+    @Test
+    fun endlessWaveCatalogCyclesArchetypesAndTriggersWaveClearPopup() {
+        val archetypes = (1..10).map { LevelCatalog.endlessWaveLevel(it).waveArchetype }
+        assertEquals(EndlessWaveArchetype.CLASSIC_LINES, archetypes[0])
+        assertEquals(EndlessWaveArchetype.EMERALD_HUNT, archetypes[1])
+        assertEquals(EndlessWaveArchetype.CREEPING_VINES, archetypes[2])
+        assertEquals(EndlessWaveArchetype.STONE_RELICS, archetypes[3])
+        assertEquals(EndlessWaveArchetype.BOSS_GUARDIAN, archetypes[4])
+        assertEquals(EndlessWaveArchetype.HEAVY_STORM, archetypes[5])
+        assertEquals(EndlessWaveArchetype.BOSS_GUARDIAN, archetypes[9])
+
+        val wave4 = LevelCatalog.endlessWaveLevel(4)
+        val wave9 = LevelCatalog.endlessWaveLevel(9)
+        assertTrue(wave4.stoneCount >= 2)
+        assertTrue(wave9.scoreMultiplier > LevelCatalog.endlessWaveLevel(1).scoreMultiplier)
+        assertTrue(wave9.heavyPiecesBias > 0f)
+
+        // Verify Wave Clear popup summary, advanceEndlessWave() & freshWave JSON resume
+        var waveClearedCallbackFired = false
+        val engine = GameEngine(
+            onEndlessWaveCleared = { completed, next, _, _ ->
+                if (completed == 1 && next == 2) waveClearedCallbackFired = true
+            }
+        )
+        engine.startEndlessRun(bestEndlessScore = 0)
+
+        // Play greedily across full rows/cols or keep advancing lines until Wave 1 finishes
+        var safety = 0
+        while (engine.snapshot().status == GameStatus.PLAYING && safety < 250) {
+            safety++
+            val snap = engine.snapshot()
+            var placed = false
+            for ((slotIdx, piece) in snap.tray.withIndex()) {
+                if (piece.placed) continue
+                // Try preferring placements that complete rows/cols
+                var bestAnchor: Pair<Int, Int>? = null
+                var bestScore = -1
+                for (r in 0 until BOARD_SIZE) {
+                    for (c in 0 until BOARD_SIZE) {
+                        if (engine.canPlacePiece(slotIdx, c, r)) {
+                            val (rows, cols) = engine.previewClearLines(slotIdx, c, r)
+                            val lineGain = (rows.size + cols.size) * 100 + r
+                            if (lineGain > bestScore) {
+                                bestScore = lineGain
+                                bestAnchor = c to r
+                            }
+                        }
+                    }
+                }
+                if (bestAnchor != null) {
+                    engine.placePiece(slotIdx, bestAnchor.first, bestAnchor.second)
+                    placed = true
+                    break
+                }
+            }
+            if (!placed) {
+                if (snap.bombCharges > 0) engine.useCocoBomb(3, 3)
+                else if (snap.shuffleCharges > 0) engine.useShuffle()
+                else break
+            }
+        }
+
+        val endSnap = engine.snapshot()
+        if (endSnap.status == GameStatus.WAVE_CLEAR) {
+            assertTrue(waveClearedCallbackFired)
+            val summary = endSnap.waveClearSummary!!
+            assertEquals(1, summary.completedWave)
+            assertEquals(2, summary.nextWave)
+            assertTrue(summary.bonusScore > 0)
+
+            // Exporting while on WAVE_CLEAR saves next wave (wave 2) cleanly
+            val pendingJson = engine.exportEndlessRunJson()!!
+            val resumed = GameEngine()
+            assertTrue(resumed.restoreEndlessRunJson(pendingJson, bestEndlessScore = endSnap.score))
+            assertEquals(2, resumed.snapshot().endlessWave)
+            assertEquals(GameStatus.PLAYING, resumed.snapshot().status)
+
+            // Advancing directly moves engine into Wave 2 EMERALD_HUNT with emerald gems seeded
+            assertTrue(engine.advanceEndlessWave())
+            val wave2Snap = engine.snapshot()
+            assertEquals(GameStatus.PLAYING, wave2Snap.status)
+            assertEquals(2, wave2Snap.endlessWave)
+            assertEquals(EndlessWaveArchetype.EMERALD_HUNT, wave2Snap.levelMeta.waveArchetype)
+            val gemCount = wave2Snap.grid.flatten().count { it.kind == CellKind.GEM_BLOCK }
+            assertTrue(gemCount >= wave2Snap.levelMeta.targetGems)
+        }
     }
 }

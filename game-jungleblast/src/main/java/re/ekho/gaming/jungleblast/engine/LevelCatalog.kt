@@ -170,28 +170,88 @@ object LevelCatalog {
     fun endlessWaveLevel(wave: Int): LevelMetadata {
         val w = wave.coerceAtLeast(1)
         val ch = chapters[(w - 1) % chapters.size]
-        val isBoss = (w % 5 == 0)
+        val archetype = when {
+            w % 5 == 0 -> EndlessWaveArchetype.BOSS_GUARDIAN
+            w % 5 == 2 -> EndlessWaveArchetype.EMERALD_HUNT
+            w % 5 == 3 -> EndlessWaveArchetype.CREEPING_VINES
+            w % 5 == 4 -> EndlessWaveArchetype.STONE_RELICS
+            w >= 6 -> EndlessWaveArchetype.HEAVY_STORM
+            else -> EndlessWaveArchetype.CLASSIC_LINES
+        }
+        val isBoss = archetype == EndlessWaveArchetype.BOSS_GUARDIAN
         val bossTier = (w / 5).coerceAtLeast(1)
-        val linesGoal = (4 + (w - 1) / 2).coerceAtMost(14)
-        val bossHp = if (isBoss) (3 + bossTier).coerceIn(4, 7) else 0
+        val bossHp = if (isBoss) (5 + bossTier).coerceIn(5, 12) else 0
+        val linesGoal = when (archetype) {
+            EndlessWaveArchetype.BOSS_GUARDIAN -> 0
+            EndlessWaveArchetype.EMERALD_HUNT -> 0
+            EndlessWaveArchetype.CREEPING_VINES -> (5 + w / 3).coerceAtMost(12)
+            EndlessWaveArchetype.STONE_RELICS -> (5 + w / 3).coerceAtMost(11)
+            EndlessWaveArchetype.HEAVY_STORM -> (6 + w / 3).coerceAtMost(13)
+            EndlessWaveArchetype.CLASSIC_LINES -> (4 + (w - 1) / 2).coerceAtMost(10)
+        }
+        val targetGems = if (archetype == EndlessWaveArchetype.EMERALD_HUNT) {
+            (3 + w / 4).coerceAtMost(7)
+        } else 0
+        val stoneCount = when (archetype) {
+            EndlessWaveArchetype.STONE_RELICS -> (2 + w / 4).coerceAtMost(6)
+            EndlessWaveArchetype.BOSS_GUARDIAN -> (bossTier + 1).coerceAtMost(5)
+            EndlessWaveArchetype.EMERALD_HUNT -> if (w >= 7) ((w - 4) / 3).coerceAtMost(4) else 0
+            EndlessWaveArchetype.CREEPING_VINES -> if (w >= 8) 2 else 0
+            EndlessWaveArchetype.HEAVY_STORM -> (w / 6).coerceAtMost(4)
+            EndlessWaveArchetype.CLASSIC_LINES -> 0
+        }
+        val vineInterval = when (archetype) {
+            EndlessWaveArchetype.CREEPING_VINES -> if (w >= 13) 2 else 3
+            EndlessWaveArchetype.BOSS_GUARDIAN -> if (w >= 15) 2 else 3
+            else -> 0
+        }
+        val heavyBias = when (archetype) {
+            EndlessWaveArchetype.HEAVY_STORM -> (0.38f + w * 0.03f).coerceAtMost(0.85f)
+            EndlessWaveArchetype.BOSS_GUARDIAN -> (0.25f + bossTier * 0.08f).coerceAtMost(0.70f)
+            else -> ((w - 1) * 0.03f).coerceAtMost(0.50f)
+        }
+        val scoreMult = (1f + ((w - 1) / 3) * 0.15f).coerceAtMost(2.5f)
+        val multLabel = if (scoreMult > 1.05f) {
+            "x${String.format(java.util.Locale.US, "%.2f", scoreMult).trimEnd('0').trimEnd('.')}"
+        } else "x1"
+
+        val subtitle = when (archetype) {
+            EndlessWaveArchetype.BOSS_GUARDIAN ->
+                "Gardien ${ch.bossTitle} ($bossHp PV) • Contre-attaque lianes !"
+            EndlessWaveArchetype.EMERALD_HUNT ->
+                "Libérez $targetGems gemmes d'émeraude sur un nouveau plateau !"
+            EndlessWaveArchetype.CREEPING_VINES ->
+                "$linesGoal lignes • Une liane pousse après $vineInterval coups sans ligne !"
+            EndlessWaveArchetype.STONE_RELICS ->
+                "$linesGoal lignes • Pierres moussues (2 coups) & bombes 3×3 !"
+            EndlessWaveArchetype.HEAVY_STORM ->
+                "$linesGoal lignes • Pièces géantes & score $multLabel !"
+            EndlessWaveArchetype.CLASSIC_LINES ->
+                "Complétez $linesGoal lignes ou colonnes ($multLabel)"
+        }
 
         return LevelMetadata(
             number = w,
             chapter = ch.chapter,
             chapterTitle = ch.title,
-            title = if (isBoss) "Vague $w • ${ch.bossTitle}" else "Vague $w • Infini Jungle",
-            subtitle = if (isBoss) "Alignez des lignes pour vaincre le Gardien !" else ch.subtitle,
-            templateIndex = ((w - 1) * 3) % boardTemplates.size,
-            targetGems = 0,
+            title = if (isBoss) "Vague $w • ${ch.bossTitle}" else "Vague $w • ${archetype.badgeLabel}",
+            subtitle = subtitle,
+            templateIndex = ((w - 1) * 5 + 3) % boardTemplates.size,
+            targetGems = targetGems,
             targetLines = linesGoal,
-            targetScore = linesGoal * 180,
+            targetScore = (linesGoal.coerceAtLeast(4)) * 220,
             isBoss = isBoss,
             bossName = if (isBoss) ch.bossTitle else "",
             bossHp = bossHp,
             target2Stars = 1200 + w * 220,
             target3Stars = 2200 + w * 320,
             startShuffleCharges = 2,
-            startBombCharges = 1
+            startBombCharges = 1,
+            waveArchetype = archetype,
+            vinePressureInterval = vineInterval,
+            stoneCount = stoneCount,
+            heavyPiecesBias = heavyBias,
+            scoreMultiplier = scoreMult
         )
     }
 

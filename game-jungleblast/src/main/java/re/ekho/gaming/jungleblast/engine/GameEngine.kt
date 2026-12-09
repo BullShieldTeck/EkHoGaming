@@ -35,7 +35,13 @@ class GameEngine(
         gemsCollected: Int,
         maxCombo: Int,
         perfectClears: Int
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    private val onEndlessWaveCleared: (
+        completedWave: Int,
+        nextWave: Int,
+        score: Int,
+        wasBoss: Boolean
+    ) -> Unit = { _, _, _, _ -> }
 ) {
     private val rnd = Random(System.currentTimeMillis())
     private var theme: GameTheme = GameThemes.JungleCanopy
@@ -47,6 +53,8 @@ class GameEngine(
     private var isEndlessMode = false
     private var endlessWave = 1
     private var endlessWaveLines = 0
+    private var endlessWaveGems = 0
+    private var pendingWaveClear: WaveClearSummary? = null
     private var bestScore = 0
     private var score = 0
     private var comboStreak = 0
@@ -142,6 +150,8 @@ class GameEngine(
         linesClearedRun = 0
         gemsCollectedRun = 0
         perfectClearsRun = 0
+        endlessWaveGems = 0
+        pendingWaveClear = null
         starsEarned = 0
         shakeIntensity = 0f
         particles.clear()
@@ -149,19 +159,21 @@ class GameEngine(
         popups.clear()
     }
 
-    private fun loadBoardForMeta(meta: LevelMetadata, preserveGrid: Boolean) {
+    private fun loadBoardForMeta(meta: LevelMetadata, preserveGrid: Boolean, preserveCharges: Boolean = false) {
         currentLevelMeta = meta
         bossMaxHp = if (meta.isBoss) meta.bossHp else 0
         bossHp = bossMaxHp
         if (!preserveGrid) {
-            shuffleCharges = meta.startShuffleCharges
-            bombCharges = meta.startBombCharges
+            if (!preserveCharges) {
+                shuffleCharges = meta.startShuffleCharges
+                bombCharges = meta.startBombCharges
+            }
             for (r in 0 until BOARD_SIZE) {
                 for (c in 0 until BOARD_SIZE) {
                     grid[r][c] = BoardCellState()
                 }
             }
-            if (isEndlessMode) {
+            if (isEndlessMode && meta.number == 1) {
                 // Endless wave 1 starts clean with 3 scattered emerald gems for Block Blast feel
                 val starterGems = listOf(1 to 2, 6 to 2, 3 to 5)
                 starterGems.forEachIndexed { idx, (c, r) ->
@@ -180,6 +192,64 @@ class GameEngine(
                             'B' -> BoardCellState(CellKind.RELIC_BOMB, colorIndex = 3)
                             else -> BoardCellState()
                         }
+                    }
+                }
+                if (isEndlessMode) {
+                    applyEndlessWaveFeatures(meta)
+                }
+            }
+        }
+    }
+
+    private fun applyEndlessWaveFeatures(meta: LevelMetadata) {
+        // Ensure target emerald gems on Emerald Hunt waves
+        if (meta.targetGems > 0) {
+            var currentGems = (0 until BOARD_SIZE).sumOf { r ->
+                (0 until BOARD_SIZE).count { c -> grid[r][c].kind == CellKind.GEM_BLOCK }
+            }
+            val preferredSlots = listOf(2 to 1, 5 to 1, 1 to 4, 6 to 4, 2 to 6, 5 to 6, 3 to 3, 4 to 4)
+            for ((c, r) in preferredSlots) {
+                if (currentGems >= meta.targetGems) break
+                if (grid[r][c].kind == CellKind.EMPTY || grid[r][c].kind == CellKind.VINE_BLOCK) {
+                    grid[r][c] = BoardCellState(CellKind.GEM_BLOCK, colorIndex = 1)
+                    currentGems++
+                }
+            }
+        }
+
+        // Convert / seed armored 2-hit STONE_BLOCK obstacles on higher waves
+        if (meta.stoneCount > 0) {
+            var remainingStones = meta.stoneCount
+            for (r in 0 until BOARD_SIZE) {
+                for (c in 0 until BOARD_SIZE) {
+                    if (remainingStones <= 0) break
+                    if (grid[r][c].kind == CellKind.VINE_BLOCK) {
+                        grid[r][c] = BoardCellState(CellKind.STONE_BLOCK, colorIndex = 0)
+                        remainingStones--
+                    }
+                }
+            }
+            val innerRing = listOf(2 to 2, 5 to 5, 5 to 2, 2 to 5, 3 to 1, 4 to 6)
+            for ((c, r) in innerRing) {
+                if (remainingStones <= 0 || countFilledCells() >= 24) break
+                if (grid[r][c].kind == CellKind.EMPTY) {
+                    grid[r][c] = BoardCellState(CellKind.STONE_BLOCK, colorIndex = 0)
+                    remainingStones--
+                }
+            }
+        }
+
+        // Ensure at least 1 Relic Bomb is present on Stone & Relics / Boss waves
+        if (meta.waveArchetype == EndlessWaveArchetype.STONE_RELICS || meta.isBoss) {
+            val hasBomb = (0 until BOARD_SIZE).any { r ->
+                (0 until BOARD_SIZE).any { c -> grid[r][c].kind == CellKind.RELIC_BOMB }
+            }
+            if (!hasBomb && countFilledCells() < 24) {
+                val bombSpots = listOf(3 to 3, 4 to 4, 3 to 4, 4 to 3)
+                for ((c, r) in bombSpots) {
+                    if (grid[r][c].kind == CellKind.EMPTY || grid[r][c].kind == CellKind.VINE_BLOCK) {
+                        grid[r][c] = BoardCellState(CellKind.RELIC_BOMB, colorIndex = 3)
+                        break
                     }
                 }
             }
@@ -340,10 +410,14 @@ class GameEngine(
             if (placementsWithoutClear >= 2) {
                 comboStreak = 0
             }
-            // Gentle boss counter-pressure if 3 placements passed without clearing a line
-            if (currentLevelMeta.isBoss && bossHp > 0 && placementsWithoutClear >= 3) {
+            // Vine counter-pressure on Boss waves or Creeping Vines waves
+            val pressureInterval = currentLevelMeta.vinePressureInterval.takeIf { it > 0 }
+                ?: if (currentLevelMeta.isBoss && bossHp > 0) 3 else 0
+            if (pressureInterval > 0 && placementsWithoutClear >= pressureInterval) {
                 placementsWithoutClear = 0
-                dropBossVineBlock()
+                val spawnCount = if (isEndlessMode && endlessWave >= 10 && currentLevelMeta.isBoss) 2 else 1
+                val label = if (currentLevelMeta.isBoss) "LIANE DU BOSS!" else "LIANE RAMPANTE!"
+                repeat(spawnCount) { dropBossVineBlock(label) }
             }
         } else {
             placementsWithoutClear = 0
@@ -393,6 +467,7 @@ class GameEngine(
             }
         }
         gemsCollectedRun += gemsFound
+        endlessWaveGems += gemsFound
         deltaGemsCollected += gemsFound
         score += 150 + clearedCount * 20 + gemsFound * 80
         if (isEndlessMode && score > bestScore) bestScore = score
@@ -435,6 +510,7 @@ class GameEngine(
         if (totalLines == 0) return 0
 
         val toClear = LinkedHashSet<Pair<Int, Int>>()
+        val bombBlastCells = HashSet<Pair<Int, Int>>()
         fullRows.forEach { r -> for (c in 0 until BOARD_SIZE) toClear.add(c to r) }
         fullCols.forEach { c -> for (r in 0 until BOARD_SIZE) toClear.add(c to r) }
 
@@ -445,6 +521,7 @@ class GameEngine(
             if (grid[cr][cc].kind == CellKind.RELIC_BOMB) {
                 for (nr in (cr - 1).coerceAtLeast(0)..(cr + 1).coerceAtMost(BOARD_SIZE - 1)) {
                     for (nc in (cc - 1).coerceAtLeast(0)..(cc + 1).coerceAtMost(BOARD_SIZE - 1)) {
+                        bombBlastCells.add(nc to nr)
                         if (toClear.add(nc to nr) && grid[nr][nc].kind == CellKind.RELIC_BOMB) {
                             queue.add(nc to nr)
                         }
@@ -455,17 +532,38 @@ class GameEngine(
 
         var gemsFound = 0
         var bombsDetonated = 0
+        var stonesCracked = 0
         for ((c, r) in toClear) {
             val cell = grid[r][c]
             when (cell.kind) {
-                CellKind.GEM_BLOCK -> gemsFound++
-                CellKind.RELIC_BOMB -> bombsDetonated++
-                else -> {}
+                CellKind.GEM_BLOCK -> {
+                    gemsFound++
+                    spawnParticles(c + 0.5f, r + 0.5f, colorForIndex(cell.colorIndex), count = 4)
+                    grid[r][c] = BoardCellState()
+                }
+                CellKind.RELIC_BOMB -> {
+                    bombsDetonated++
+                    spawnParticles(c + 0.5f, r + 0.5f, colorForIndex(cell.colorIndex), count = 5)
+                    grid[r][c] = BoardCellState()
+                }
+                CellKind.STONE_BLOCK -> {
+                    stonesCracked++
+                    if ((c to r) in bombBlastCells) {
+                        spawnParticles(c + 0.5f, r + 0.5f, Color(0xFF94A3B8), count = 5)
+                        grid[r][c] = BoardCellState()
+                    } else {
+                        // 2-hit armored mossy stone cracks into a normal vine block
+                        spawnParticles(c + 0.5f, r + 0.5f, Color(0xFFCBD5E1), count = 4)
+                        grid[r][c] = BoardCellState(CellKind.VINE_BLOCK, colorIndex = cell.colorIndex)
+                    }
+                }
+                else -> {
+                    if (cell.isFilled) {
+                        spawnParticles(c + 0.5f, r + 0.5f, colorForIndex(cell.colorIndex), count = 3)
+                    }
+                    grid[r][c] = BoardCellState()
+                }
             }
-            if (cell.isFilled) {
-                spawnParticles(c + 0.5f, r + 0.5f, colorForIndex(cell.colorIndex), count = 3)
-            }
-            grid[r][c] = BoardCellState()
         }
 
         comboStreak++
@@ -474,13 +572,16 @@ class GameEngine(
         endlessWaveLines += totalLines
         deltaLinesCleared += totalLines
         gemsCollectedRun += gemsFound
+        endlessWaveGems += gemsFound
         deltaGemsCollected += gemsFound
 
-        val clearPts = totalLines * totalLines * 110 +
+        val basePts = totalLines * totalLines * 110 +
             totalLines * comboStreak * 45 +
             toClear.size * 12 +
             gemsFound * 90 +
-            bombsDetonated * 120
+            bombsDetonated * 120 +
+            stonesCracked * 45
+        val clearPts = (basePts * currentLevelMeta.scoreMultiplier).toInt()
         score += clearPts
 
         val boardNowEmpty = (0 until BOARD_SIZE).all { r -> (0 until BOARD_SIZE).none { c -> grid[r][c].isFilled } }
@@ -530,7 +631,7 @@ class GameEngine(
         }
     }
 
-    private fun dropBossVineBlock() {
+    private fun dropBossVineBlock(label: String = "LIANE DU BOSS!") {
         val empties = mutableListOf<Pair<Int, Int>>()
         for (r in 0 until BOARD_SIZE) {
             for (c in 0 until BOARD_SIZE) {
@@ -541,32 +642,54 @@ class GameEngine(
         val (vc, vr) = empties[rnd.nextInt(empties.size)]
         grid[vr][vc] = BoardCellState(CellKind.VINE_BLOCK, colorIndex = 0)
         spawnParticles(vc + 0.5f, vr + 0.5f, Color(0xFFFB7185), count = 8)
-        addPopup(vc + 0.5f, vr + 0.5f, "LIANE DU BOSS!", Color(0xFFFB7185))
+        addPopup(vc + 0.5f, vr + 0.5f, label, Color(0xFFFB7185))
     }
 
     private fun checkVictoryOrAdvanceWave() {
         if (status != GameStatus.PLAYING) return
         if (isEndlessMode) {
-            val clearedWave = if (currentLevelMeta.isBoss) {
-                bossHp <= 0
-            } else {
-                endlessWaveLines >= currentLevelMeta.targetLines
+            val clearedWave = when {
+                currentLevelMeta.isBoss -> bossHp <= 0
+                currentLevelMeta.targetGems > 0 -> endlessWaveGems >= currentLevelMeta.targetGems
+                else -> endlessWaveLines >= currentLevelMeta.targetLines
             }
             if (clearedWave) {
-                endlessWave++
-                endlessWaveLines = 0
-                score += 250 + endlessWave * 40
+                val bonus = 300 + endlessWave * 75 + (if (currentLevelMeta.isBoss) 600 else 0)
+                score += bonus
                 if (score > bestScore) bestScore = score
-                if (endlessWave % 2 == 1) {
-                    shuffleCharges = (shuffleCharges + 1).coerceAtMost(3)
+
+                val rewards = mutableListOf<String>()
+                if (currentLevelMeta.isBoss) {
+                    if (bombCharges < 2) {
+                        bombCharges++
+                        rewards.add("+1 Bombe Coco")
+                    }
+                    if (shuffleCharges < 3) {
+                        shuffleCharges++
+                        rewards.add("+1 Mélanger")
+                    }
+                } else if (endlessWave % 2 == 0 && shuffleCharges < 3) {
+                    shuffleCharges++
+                    rewards.add("+1 Mélanger")
                 }
-                if (endlessWave % 3 == 0) {
-                    bombCharges = (bombCharges + 1).coerceAtMost(2)
-                }
-                loadBoardForMeta(LevelCatalog.endlessWaveLevel(endlessWave), preserveGrid = true)
+
+                val nextMeta = LevelCatalog.endlessWaveLevel(endlessWave + 1)
+                pendingWaveClear = WaveClearSummary(
+                    completedWave = endlessWave,
+                    nextWave = endlessWave + 1,
+                    bonusScore = bonus,
+                    wasBoss = currentLevelMeta.isBoss,
+                    bossName = currentLevelMeta.bossName,
+                    rewardText = rewards.joinToString(" • "),
+                    nextWaveTitle = nextMeta.title,
+                    nextWaveArchetypeLabel = nextMeta.waveArchetype.badgeLabel,
+                    nextWaveRule = nextMeta.subtitle,
+                    nextIsBoss = nextMeta.isBoss
+                )
+                status = GameStatus.WAVE_CLEAR
                 onSoundEvent(GameSoundEvent.Victory)
-                onHapticMedium()
-                addPopup(4f, 2.2f, "VAGUE $endlessWave!", theme.highlightGold)
+                onHapticHeavy()
+                onEndlessWaveCleared(endlessWave, endlessWave + 1, score, currentLevelMeta.isBoss)
             }
             return
         }
@@ -600,6 +723,25 @@ class GameEngine(
         }
     }
 
+    fun advanceEndlessWave(): Boolean {
+        if (!isEndlessMode || status != GameStatus.WAVE_CLEAR) return false
+        endlessWave++
+        endlessWaveLines = 0
+        endlessWaveGems = 0
+        placementsWithoutClear = 0
+        pendingWaveClear = null
+        loadBoardForMeta(
+            meta = LevelCatalog.endlessWaveLevel(endlessWave),
+            preserveGrid = false,
+            preserveCharges = true
+        )
+        dealFreshTray()
+        status = GameStatus.PLAYING
+        addPopup(4f, 2.2f, "VAGUE $endlessWave !", theme.highlightGold)
+        addShockwave(4f, 4f, 4.2f, theme.accentPrimary)
+        return true
+    }
+
     private fun triggerGameOver() {
         status = GameStatus.GAME_OVER
         onSoundEvent(GameSoundEvent.GameOver)
@@ -619,14 +761,17 @@ class GameEngine(
 
     private fun dealFreshTray() {
         val occupancy = countFilledCells() / (BOARD_SIZE * BOARD_SIZE).toFloat()
-        val pool = if (occupancy > 0.58f) {
+        val smallOnlyThreshold = if (isEndlessMode) {
+            (0.58f + (endlessWave - 1) * 0.015f).coerceAtMost(0.74f)
+        } else 0.58f
+        val pool = if (occupancy > smallOnlyThreshold) {
             BlockShapes.catalog.filter { it.cells.size <= 4 }
         } else {
             BlockShapes.catalog
         }
 
         for (i in 0..2) {
-            val shape = pickWeightedShape(pool)
+            val shape = pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias)
             tray[i] = buildTrayPiece(
                 shape = shape,
                 colorIndex = rnd.nextInt(5)
@@ -638,7 +783,12 @@ class GameEngine(
         if (!hasAnyValidTrayPlacement()) {
             val fittingShapes = BlockShapes.catalog.filter { canShapeFitAnywhere(it.cells) }
             if (fittingShapes.isNotEmpty()) {
-                val rescued = fittingShapes[rnd.nextInt(fittingShapes.size)]
+                val challengingFits = if (isEndlessMode && endlessWave >= 6) {
+                    fittingShapes.filter { it.cells.size >= 3 }.ifEmpty { fittingShapes }
+                } else {
+                    fittingShapes
+                }
+                val rescued = challengingFits[rnd.nextInt(challengingFits.size)]
                 tray[0] = buildTrayPiece(
                     shape = rescued,
                     colorIndex = rnd.nextInt(5)
@@ -671,11 +821,21 @@ class GameEngine(
         )
     }
 
-    private fun pickWeightedShape(pool: List<BlockShapeDef>): BlockShapeDef {
-        val totalW = pool.sumOf { it.weight }.coerceAtLeast(1)
+    private fun pickWeightedShape(pool: List<BlockShapeDef>, heavyBias: Float = 0f): BlockShapeDef {
+        fun effectiveWeight(def: BlockShapeDef): Int {
+            if (heavyBias <= 0.01f) return def.weight
+            val mult = when {
+                def.cells.size == 1 -> (1f - heavyBias * 0.7f).coerceAtLeast(0.25f)
+                def.cells.size >= 5 -> 1f + heavyBias * 1.4f
+                def.cells.size == 4 -> 1f + heavyBias * 0.6f
+                else -> 1f
+            }
+            return (def.weight * mult).toInt().coerceAtLeast(1)
+        }
+        val totalW = pool.sumOf { effectiveWeight(it) }.coerceAtLeast(1)
         var roll = rnd.nextInt(totalW)
         for (def in pool) {
-            roll -= def.weight
+            roll -= effectiveWeight(def)
             if (roll < 0) return def
         }
         return pool.first()
@@ -728,6 +888,9 @@ class GameEngine(
         if (!isEndlessMode || status == GameStatus.GAME_OVER) return null
         if (endlessWave <= 1 && score <= 0 && blocksPlacedRun <= 0) return null
 
+        val savingPendingNextWave = status == GameStatus.WAVE_CLEAR
+        val targetWaveToSave = if (savingPendingNextWave) endlessWave + 1 else endlessWave
+
         val gridArr = JSONArray()
         for (r in 0 until BOARD_SIZE) {
             for (c in 0 until BOARD_SIZE) {
@@ -751,8 +914,10 @@ class GameEngine(
 
         return JSONObject().apply {
             put("schema", 1)
-            put("endlessWave", endlessWave)
-            put("endlessWaveLines", endlessWaveLines)
+            put("endlessWave", targetWaveToSave)
+            put("endlessWaveLines", if (savingPendingNextWave) 0 else endlessWaveLines)
+            put("endlessWaveGems", if (savingPendingNextWave) 0 else endlessWaveGems)
+            put("freshWave", savingPendingNextWave)
             put("score", score)
             put("comboStreak", comboStreak)
             put("maxComboRun", maxComboRun)
@@ -773,13 +938,12 @@ class GameEngine(
         if (root.optInt("schema", 0) != 1) return false
 
         val wave = root.optInt("endlessWave", 1).coerceAtLeast(1)
+        val isFreshWave = root.optBoolean("freshWave", false)
         isEndlessMode = true
         endlessWave = wave
         bestScore = bestEndlessScore
         resetCounters()
-        loadBoardForMeta(LevelCatalog.endlessWaveLevel(wave), preserveGrid = false)
 
-        endlessWaveLines = root.optInt("endlessWaveLines", 0).coerceAtLeast(0)
         score = root.optInt("score", 0).coerceAtLeast(0)
         comboStreak = root.optInt("comboStreak", 0).coerceAtLeast(0)
         maxComboRun = root.optInt("maxComboRun", 0).coerceAtLeast(0)
@@ -787,8 +951,21 @@ class GameEngine(
         linesClearedRun = root.optInt("linesClearedRun", 0).coerceAtLeast(0)
         gemsCollectedRun = root.optInt("gemsCollectedRun", 0).coerceAtLeast(0)
         perfectClearsRun = root.optInt("perfectClearsRun", 0).coerceAtLeast(0)
+
+        loadBoardForMeta(LevelCatalog.endlessWaveLevel(wave), preserveGrid = false)
         shuffleCharges = root.optInt("shuffleCharges", 2).coerceIn(0, 3)
         bombCharges = root.optInt("bombCharges", 1).coerceIn(0, 2)
+
+        if (isFreshWave) {
+            endlessWaveLines = 0
+            endlessWaveGems = 0
+            dealFreshTray()
+            status = GameStatus.PLAYING
+            return true
+        }
+
+        endlessWaveLines = root.optInt("endlessWaveLines", 0).coerceAtLeast(0)
+        endlessWaveGems = root.optInt("endlessWaveGems", 0).coerceAtLeast(0)
         if (currentLevelMeta.isBoss) {
             bossHp = root.optInt("bossHp", bossMaxHp).coerceIn(0, bossMaxHp)
         }
@@ -867,6 +1044,9 @@ class GameEngine(
             needsRotationToFit = needsRot,
             isEndlessMode = isEndlessMode,
             endlessWave = endlessWave,
+            endlessWaveLines = endlessWaveLines,
+            endlessWaveGems = endlessWaveGems,
+            waveClearSummary = pendingWaveClear,
             status = status,
             starsEarned = starsEarned,
             shakeIntensity = shakeIntensity,
