@@ -52,6 +52,7 @@ import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.data.HubState
 import re.ekho.gaming.notifications.HubStreakReminderManager
+import re.ekho.gaming.pacnova.data.PacNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
 import java.util.UUID
 
@@ -69,6 +70,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val hubRepository = HubRepository(appContext)
     val astraRepository = AstraStackRepository(appContext)
     val prismRepository = PrismBreakRepository(appContext)
+    val pacNovaRepository = PacNovaRepository(appContext)
     val customThemeStore = CustomThemeStore(appContext)
 
     val musicEngine = MusicEngine(appContext)
@@ -113,18 +115,21 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val gameStats: StateFlow<Map<String, GameSummaryStats>> = combine(
         hubState,
         astraRepository.progressFlow,
-        prismRepository.progressFlow
-    ) { hub, astra, prism ->
+        prismRepository.progressFlow,
+        pacNovaRepository.progressFlow
+    ) { hub, astra, prism, pac ->
         mapOf(
             GameRegistry.GAME_ASTRASTACK to astra.toSummaryStats(hub.bestStreakDays),
-            GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(hub.bestStreakDays)
+            GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_PACNOVA to pac.toSummaryStats(hub.bestStreakDays)
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = mapOf(
             GameRegistry.GAME_ASTRASTACK to GameSummaryStats(),
-            GameRegistry.GAME_PRISMBREAK to GameSummaryStats()
+            GameRegistry.GAME_PRISMBREAK to GameSummaryStats(),
+            GameRegistry.GAME_PACNOVA to GameSummaryStats()
         )
     )
 
@@ -275,8 +280,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 hubState,
                 astraRepository.progressFlow,
                 prismRepository.progressFlow,
+                pacNovaRepository.progressFlow,
                 customThemes
-            ) { hub, _, _, _ -> hub }
+            ) { hub, _, _, _, _ -> hub }
                 .collect { hub ->
                     if (!isApplyingCloudRestore && isConnectedAccount(hub)) {
                         scheduleCloudSaveSync(hub)
@@ -400,6 +406,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             when (gameId) {
                 GameRegistry.GAME_ASTRASTACK -> astraRepository.eraseAllSavedData()
                 GameRegistry.GAME_PRISMBREAK -> prismRepository.eraseAllSavedData()
+                GameRegistry.GAME_PACNOVA -> pacNovaRepository.eraseAllSavedData()
             }
             _statusBanner.value = "Sauvegarde de ${def.title} effacée."
         }
@@ -595,6 +602,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                         hubRepository = hubRepository,
                         astraRepository = astraRepository,
                         prismRepository = prismRepository,
+                        pacNovaRepository = pacNovaRepository,
                         customThemeStore = customThemeStore
                     )
                     appContext.contentResolver.openOutputStream(destUri)?.use { out ->
@@ -628,6 +636,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 hubRepository = hubRepository,
                 astraRepository = astraRepository,
                 prismRepository = prismRepository,
+                pacNovaRepository = pacNovaRepository,
                 customThemeStore = customThemeStore
             )
             _statusBanner.value = result.fold(
@@ -796,6 +805,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                                 hubRepository = hubRepository,
                                 astraRepository = astraRepository,
                                 prismRepository = prismRepository,
+                                pacNovaRepository = pacNovaRepository,
                                 customThemeStore = customThemeStore
                             )
                             mergeSummary = mergeResult.getOrNull()
@@ -822,6 +832,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                             hubRepository = hubRepository,
                             astraRepository = astraRepository,
                             prismRepository = prismRepository,
+                            pacNovaRepository = pacNovaRepository,
                             customThemeStore = customThemeStore
                         )
                         lastCloudSaveHash = restoredPayload.contentHash
@@ -982,9 +993,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun readFreshStats(bestStreakDays: Int): Map<String, GameSummaryStats> {
         val astra = astraRepository.progressFlow.first()
         val prism = prismRepository.progressFlow.first()
+        val pacNova = pacNovaRepository.progressFlow.first()
         return mapOf(
             GameRegistry.GAME_ASTRASTACK to astra.toSummaryStats(bestStreakDays),
-            GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(bestStreakDays)
+            GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_PACNOVA to pacNova.toSummaryStats(bestStreakDays)
         )
     }
 
@@ -1178,6 +1191,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 hubRepository = hubRepository,
                 astraRepository = astraRepository,
                 prismRepository = prismRepository,
+                pacNovaRepository = pacNovaRepository,
                 customThemeStore = customThemeStore
             )
             if (!force && lastCloudSaveHash == payload.contentHash) return

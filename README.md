@@ -10,6 +10,7 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 | :--- | :--- | :--- |
 | **AstraStack** | Puzzle (type Tetris) | 120 niveaux Campagne avec Boss + mode Arcade Infini + 28 badges |
 | **PrismBreak** | Casse-Briques | 120 niveaux Campagne avec Boss + mode Arcade Infini + 28 badges |
+| **PacNova** | Labyrinthe (type Pac-Man) | 120 niveaux Campagne avec 12 Archontes Boss + mode Arcade Infini + 28 badges *(Catalogue)* |
 
 ---
 
@@ -19,7 +20,7 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 - **Compte joueur & sauvegarde Cloud optionnelle** :
   - Au 1er lancement, choix entre **Créer un compte** (pseudo unique + mot de passe haché `SHA-256` côté client), **Se connecter** ou **Jouer en invité (100 % hors-ligne)**.
   - **Fusion intelligente automatique** à la connexion : les progrès réalisés en mode invité sont fusionnés sans doublon ni perte avec la sauvegarde Cloud existante.
-- **Sauvegarde & reprise du mode Infini** : mettez en pause ou changez de jeu et reprenez votre partie Infini exactement là où vous l'avez laissée sur AstraStack et PrismBreak.
+- **Sauvegarde & reprise du mode Infini** : mettez en pause ou changez de jeu et reprenez votre partie Infini exactement là où vous l'avez laissée sur **AstraStack**, **PrismBreak** et **PacNova**.
 - **Lecteur audio Open Lo-Fi partagé** : 15 pistes intégrées d'office au format `.ogg`, contrôles de lecture et téléchargement optionnel en un clic du pack complet (+151 pistes depuis [`BullShieldTeck/ekho-games-audio`](https://github.com/BullShieldTeck/ekho-games-audio)).
 - **Thèmes visuels & éditeur sur-mesure** : mode Hub **Auto / AMOLED Pur / Clair Pur**, thèmes débloqués par étoiles dans les jeux et créateur de thèmes personnalisés (couleurs, images de fond, timbres sonores).
 - **Série quotidienne & gestion des données** : série partagée entre tous les jeux, rappel quotidien local optionnel, onglet **Données** (masquer, retirer ou effacer par jeu) et export/import de sauvegarde JSON complète.
@@ -34,7 +35,8 @@ EkHoGaming/
 ├── app/                # Hub principal (accueil, données, réglages, classements, à propos, sauvegarde JSON)
 ├── core/               # Contrat Hub, audio Lo-Fi, thèmes, badges, client classement, vérif. mises à jour
 ├── game-astrastack/    # Module complet du jeu AstraStack
-└── game-prismbreak/    # Module complet du jeu PrismBreak
+├── game-prismbreak/    # Module complet du jeu PrismBreak
+└── game-pacnova/       # Module complet du jeu PacNova
 ```
 
 ---
@@ -63,7 +65,7 @@ EkHoGaming/
 ### Commandes Gradle
 ```bash
 # Tests unitaires sur tous les modules
-./gradlew :core:testDebugUnitTest :game-astrastack:testDebugUnitTest :game-prismbreak:testDebugUnitTest :app:testDebugUnitTest
+./gradlew :core:testDebugUnitTest :game-astrastack:testDebugUnitTest :game-prismbreak:testDebugUnitTest :game-pacnova:testDebugUnitTest :app:testDebugUnitTest
 
 # APK Release
 ./gradlew :app:assembleRelease

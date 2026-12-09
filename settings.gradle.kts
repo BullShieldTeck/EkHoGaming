@@ -27,4 +27,5 @@ rootProject.name = "EkHoGaming"
 include(":core")
 include(":game-astrastack")
 include(":game-prismbreak")
+include(":game-pacnova")
 include(":app")

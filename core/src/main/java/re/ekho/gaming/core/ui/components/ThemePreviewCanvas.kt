@@ -17,6 +17,7 @@ import re.ekho.gaming.core.ui.theme.GameTheme
 enum class ThemePreviewStyle {
     ASTRASTACK,
     PRISMBREAK,
+    PACNOVA,
     GENERIC
 }
 
@@ -59,6 +60,57 @@ fun CoreThemeMiniPreviewCanvas(
                 size = Size(size.width * 0.28f, 8f),
                 cornerRadius = CornerRadius(4f, 4f)
             )
+        } else if (previewStyle == ThemePreviewStyle.PACNOVA) {
+            val wallColor = palette.getOrElse(0) { themeItem.accentPrimary }
+            val corridorH = size.height * 0.56f
+            val topWallY = 12f
+            val botWallY = topWallY + corridorH + 8f
+            drawRoundRect(
+                color = wallColor.copy(alpha = 0.42f),
+                topLeft = Offset(14f, topWallY),
+                size = Size(size.width - 28f, 6f),
+                cornerRadius = CornerRadius(3f, 3f)
+            )
+            drawRoundRect(
+                color = wallColor.copy(alpha = 0.42f),
+                topLeft = Offset(14f, botWallY),
+                size = Size(size.width - 28f, 6f),
+                cornerRadius = CornerRadius(3f, 3f)
+            )
+            val cy = topWallY + 6f + corridorH * 0.5f
+            val pacX = size.width * 0.24f
+            drawCircle(
+                color = Color(0xFFFACC15),
+                radius = 12f,
+                center = Offset(pacX, cy)
+            )
+            drawArc(
+                color = Color(0xFFFACC15),
+                startAngle = 32f,
+                sweepAngle = 296f,
+                useCenter = true,
+                topLeft = Offset(pacX - 12f, cy - 12f),
+                size = Size(24f, 24f)
+            )
+            for (i in 1..3) {
+                val px = pacX + 20f + i * 16f
+                drawCircle(
+                    color = if (i == 3) themeItem.highlightGold else Color.White.copy(alpha = 0.85f),
+                    radius = if (i == 3) 4.8f else 2.6f,
+                    center = Offset(px, cy)
+                )
+            }
+            val gx = size.width * 0.80f
+            val ghostCol = palette.getOrElse(1) { themeItem.accentSecondary }
+            drawCircle(color = ghostCol, radius = 10.5f, center = Offset(gx, cy - 2f))
+            drawRoundRect(
+                color = ghostCol,
+                topLeft = Offset(gx - 10.5f, cy - 2f),
+                size = Size(21f, 12f),
+                cornerRadius = CornerRadius(3f, 3f)
+            )
+            drawCircle(color = Color.White, radius = 2.6f, center = Offset(gx - 3.5f, cy - 3f))
+            drawCircle(color = Color.White, radius = 2.6f, center = Offset(gx + 3.5f, cy - 3f))
         } else {
             val cell = 14f
             val gap = 2f

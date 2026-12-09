@@ -24,6 +24,7 @@ import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.PrismBreakTheme
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubRepository
+import re.ekho.gaming.pacnova.PacNovaGameHost
 import re.ekho.gaming.prismbreak.PrismBreakGameHost
 import re.ekho.gaming.ui.HubScreen
 import re.ekho.gaming.ui.HubViewModel
@@ -90,6 +91,13 @@ class MainActivity : ComponentActivity() {
                     GameRegistry.GAME_PRISMBREAK -> {
                         PrismBreakGameHost(
                             repository = viewModel.prismRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_PACNOVA -> {
+                        PacNovaGameHost(
+                            repository = viewModel.pacNovaRepository,
                             bridge = viewModel.gameBridge
                         )
                     }

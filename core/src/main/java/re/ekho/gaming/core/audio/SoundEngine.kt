@@ -83,6 +83,31 @@ class SoundEngine {
         playSequence(floatArrayOf(220f, 185f, 145f), stepMs = 55, volume = 0.26f)
     }
 
+    fun playPelletChomp(alt: Boolean) {
+        val base = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> if (alt) 440f else 392f
+            SoundTimbre.CRYSTAL_GLASS -> if (alt) 680f else 590f
+            SoundTimbre.MODERN_SOFT, SoundTimbre.LOFI_CHILL -> if (alt) 310f else 260f
+            else -> if (alt) 480f else 390f
+        }
+        playTone(
+            startFreq = base,
+            endFreq = if (alt) base * 1.18f else base * 0.86f,
+            durationMs = 34,
+            volume = 0.14f
+        )
+    }
+
+    fun playGhostEaten(combo: Int) {
+        val c = combo.coerceIn(1, 4)
+        val root = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> 392f
+            SoundTimbre.LOFI_CHILL -> 330f
+            else -> 440f
+        } * (1f + (c - 1) * 0.14f)
+        playSequence(floatArrayOf(root, root * 1.26f, root * 1.5f, root * 2f), stepMs = 42, volume = 0.24f)
+    }
+
     fun playLineClear(lines: Int, combo: Int) {
         val count = lines.coerceIn(1, 4)
         val clampedCombo = combo.coerceIn(1, 10)

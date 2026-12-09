@@ -1,0 +1,9 @@
+<resources>
+    <string name="pacnova_title">PacNova</string>
+    <string name="pacnova_label_pellets">ÉCLATS</string>
+    <string name="pacnova_hint_controls_touch">Glissez ou utilisez la croix pour tourner</string>
+    <string name="pacnova_hint_controls_tilt">Penchez le téléphone pour guider PacNova</string>
+    <string name="pacnova_title_victory">CITADELLE PURIFIÉE !</string>
+    <string name="pacnova_title_gameover">ÉNERGIE ÉPUISÉE</string>
+    <string name="pacnova_title_campaign_complete">NÉBULEUSE PACIFIÉE !</string>
+</resources>

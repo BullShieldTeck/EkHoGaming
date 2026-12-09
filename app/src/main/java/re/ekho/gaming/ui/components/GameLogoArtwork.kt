@@ -203,6 +203,50 @@ fun GameLogoArtwork(
                     )
                 }
 
+                "pacnova" -> {
+                    val railCol = Color(0xFF00F0FF)
+                    drawLine(
+                        color = railCol.copy(alpha = 0.72f),
+                        start = Offset(w * 0.12f, h * 0.20f),
+                        end = Offset(w * 0.88f, h * 0.20f),
+                        strokeWidth = w * 0.055f
+                    )
+                    drawLine(
+                        color = railCol.copy(alpha = 0.72f),
+                        start = Offset(w * 0.12f, h * 0.80f),
+                        end = Offset(w * 0.88f, h * 0.80f),
+                        strokeWidth = w * 0.055f
+                    )
+                    // Chomping PacNova
+                    val pacR = w * 0.21f
+                    val pacCx = w * 0.31f
+                    val pacCy = h * 0.50f
+                    drawArc(
+                        color = Color(0xFFFACC15),
+                        startAngle = 32f,
+                        sweepAngle = 296f,
+                        useCenter = true,
+                        topLeft = Offset(pacCx - pacR, pacCy - pacR),
+                        size = Size(pacR * 2f, pacR * 2f)
+                    )
+                    // Energy pellet & Supernova orb
+                    drawCircle(color = Color.White, radius = w * 0.036f, center = Offset(w * 0.56f, pacCy))
+                    // Ghost
+                    val gx = w * 0.76f
+                    val gr = w * 0.145f
+                    drawCircle(color = Color(0xFFFF2E93), radius = gr, center = Offset(gx, pacCy - gr * 0.12f))
+                    drawRoundRect(
+                        color = Color(0xFFFF2E93),
+                        topLeft = Offset(gx - gr, pacCy - gr * 0.12f),
+                        size = Size(gr * 2f, gr * 1.15f),
+                        cornerRadius = CornerRadius(gr * 0.35f, gr * 0.35f)
+                    )
+                    drawCircle(color = Color.White, radius = gr * 0.28f, center = Offset(gx - gr * 0.35f, pacCy - gr * 0.2f))
+                    drawCircle(color = Color.White, radius = gr * 0.28f, center = Offset(gx + gr * 0.35f, pacCy - gr * 0.2f))
+                    drawCircle(color = Color(0xFF060913), radius = gr * 0.13f, center = Offset(gx - gr * 0.42f, pacCy - gr * 0.2f))
+                    drawCircle(color = Color(0xFF060913), radius = gr * 0.13f, center = Offset(gx + gr * 0.28f, pacCy - gr * 0.2f))
+                }
+
                 else -> {
                     drawCircle(
                         brush = Brush.radialGradient(

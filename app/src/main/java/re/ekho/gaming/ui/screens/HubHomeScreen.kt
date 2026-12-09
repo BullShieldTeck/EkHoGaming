@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
@@ -157,6 +158,10 @@ fun HubHomeScreen(
     val catalogGames = remember(hubState) {
         GameRegistry.allGames.filter { it.id !in hubState.installedGameIds && it.id !in hubState.hiddenGameIds }
     }
+    val newCatalogGames = remember(catalogGames) {
+        catalogGames.filter { it.isNew }
+    }
+    val hasNewInCatalog = newCatalogGames.isNotEmpty()
     val hiddenGames = remember(hubState) {
         GameRegistry.allGames.filter { it.id in hubState.hiddenGameIds }
     }
@@ -491,6 +496,7 @@ fun HubHomeScreen(
                     selected = selectedTab == 1,
                     accent = theme.accentSecondary,
                     theme = theme,
+                    showNotificationDot = hasNewInCatalog && selectedTab != 1,
                     onClick = {
                         selectedTab = 1
                         selectedGenre = null
@@ -548,6 +554,69 @@ fun HubHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp)
             ) {
+                if (selectedTab == 0 && hasNewInCatalog) {
+                    item(key = "hub_new_catalog_banner") {
+                        val dotColor = if (theme.isLight) Color(0xFF047857) else Color(0xFFFACC15)
+                        Surface(
+                            onClick = {
+                                selectedTab = 1
+                                selectedGenre = null
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("hub_new_catalog_banner"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = dotColor.copy(alpha = if (theme.isLight) 0.12f else 0.14f),
+                            border = BorderStroke(1.2.dp, dotColor.copy(alpha = 0.65f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF10B981).copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.7f))
+                                ) {
+                                    Text(
+                                        text = "NOUVEAU",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (theme.isLight) Color(0xFF047857) else Color(0xFF10B981),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "Disponible dans Catalogue : ${newCatalogGames.joinToString(", ") { it.title }}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                    color = theme.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Voir",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = dotColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = null,
+                                        tint = dotColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (visibleGames.isEmpty()) {
                     item {
                         Surface(
@@ -871,6 +940,7 @@ private fun HubTabChip(
     selected: Boolean,
     accent: Color,
     theme: GameTheme,
+    showNotificationDot: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -903,15 +973,28 @@ private fun HubTabChip(
         )
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = textColor,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                if (showNotificationDot) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (theme.isLight) Color(0xFF10B981) else Color(0xFFFACC15))
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = textColor,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -983,6 +1066,8 @@ private fun HubGameCard(
     onCategoryClick: () -> Unit
 ) {
     val accent = readableAccentForTheme(Color(game.accentPrimaryHex), theme.isLight)
+    val playButtonContainer = if (!theme.isLight) Color(0xFFFACC15) else accent
+    val playButtonContent = if (!theme.isLight) Color(0xFF060913) else Color.White
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1027,6 +1112,22 @@ private fun HubGameCard(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
+                        }
+                        if (game.isNew && !isInstalled && !isHidden) {
+                            val newCol = Color(0xFF10B981)
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = newCol.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, newCol.copy(alpha = 0.65f))
+                            ) {
+                                Text(
+                                    text = "NOUVEAU",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (theme.isLight) Color(0xFF047857) else newCol,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -1113,8 +1214,8 @@ private fun HubGameCard(
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = if (theme.isLight) Color.White else Color(0xFF060913)
+                        containerColor = playButtonContainer,
+                        contentColor = playButtonContent
                     )
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1137,8 +1238,8 @@ private fun HubGameCard(
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = if (theme.isLight) Color.White else Color(0xFF060913)
+                        containerColor = playButtonContainer,
+                        contentColor = playButtonContent
                     )
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
