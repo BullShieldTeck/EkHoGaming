@@ -207,4 +207,208 @@ class HubUnitTest {
         assertEquals(SoundTimbre.CRYSTAL_GLASS, prismRepository.progressFlow.first().soundPackOverride)
         assertEquals("custom_test_1", customThemeStore.themes.value.firstOrNull()?.id)
     }
+
+    @Test
+    fun leaderboardProfileDefaultsOfflinePersistsAndSurvivesBackup() = runTest {
+        val initial = hubRepository.hubStateFlow.first()
+        assertFalse(initial.leaderboardEnabled)
+        assertEquals("", initial.playerPseudo)
+        assertEquals("", initial.playerId)
+
+        val playerId = hubRepository.ensurePlayerId()
+        assertTrue(playerId.isNotBlank())
+        assertEquals(playerId, hubRepository.ensurePlayerId())
+
+        hubRepository.saveLeaderboardProfile(
+            enabled = true,
+            pseudo = "EkHo_974",
+            playerId = playerId
+        )
+        val active = hubRepository.hubStateFlow.first()
+        assertTrue(active.leaderboardEnabled)
+        assertEquals("EkHo_974", active.playerPseudo)
+        assertEquals(playerId, active.playerId)
+
+        val backupJson = HubBackupManager.exportFullBackupJson(
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        )
+
+        hubRepository.disableLeaderboardProfile(clearPlayerId = true)
+        val cleared = hubRepository.hubStateFlow.first()
+        assertFalse(cleared.leaderboardEnabled)
+        assertEquals("", cleared.playerPseudo)
+        assertEquals("", cleared.playerId)
+
+        val restoreResult = HubBackupManager.importFullBackupJson(
+            rawJson = backupJson,
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        )
+        assertTrue(restoreResult.isSuccess)
+        val restored = hubRepository.hubStateFlow.first()
+        assertTrue(restored.leaderboardEnabled)
+        assertEquals("EkHo_974", restored.playerPseudo)
+        assertEquals(playerId, restored.playerId)
+    }
+
+    @Test
+    fun accountOnboardingFlagAndCompactCloudBackupHashBehaveProperly() = runTest {
+        val initial = hubRepository.hubStateFlow.first()
+        assertFalse(initial.leaderboardOnboardingSeen)
+
+        hubRepository.markLeaderboardOnboardingSeen()
+        assertTrue(hubRepository.hubStateFlow.first().leaderboardOnboardingSeen)
+
+        hubRepository.eraseAllHubData()
+        assertFalse(hubRepository.hubStateFlow.first().leaderboardOnboardingSeen)
+
+        val pid = hubRepository.ensurePlayerId()
+        hubRepository.saveLeaderboardProfile(enabled = true, pseudo = "EkHo_Cloud", playerId = pid)
+        assertTrue(hubRepository.hubStateFlow.first().leaderboardOnboardingSeen)
+
+        val payload1 = HubBackupManager.exportCloudBackupPayload(
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        )
+        Thread.sleep(5)
+        val payload2 = HubBackupManager.exportCloudBackupPayload(
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        )
+        assertFalse(payload1.compactJson.contains("\n  "))
+        assertTrue(payload1.compactJson.length <= 45_000)
+        assertEquals(payload1.contentHash, payload2.contentHash)
+
+        // Changing game progress changes contentHash
+        astraRepository.recordCampaignVictory(
+            levelNumber = 1,
+            starsEarned = 3,
+            score = 2000,
+            linesCleared = 8,
+            quadsCleared = 1
+        )
+        val payload3 = HubBackupManager.exportCloudBackupPayload(
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        )
+        assertFalse(payload1.contentHash == payload3.contentHash)
+
+        // Full restore preserves leaderboardOnboardingSeen = true
+        hubRepository.eraseAllHubData()
+        val restore = HubBackupManager.importFullBackupJson(
+            rawJson = payload3.compactJson,
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        )
+        assertTrue(restore.isSuccess)
+        val restored = hubRepository.hubStateFlow.first()
+        assertTrue(restored.leaderboardOnboardingSeen)
+        assertTrue(restored.leaderboardEnabled)
+        assertEquals("EkHo_Cloud", restored.playerPseudo)
+    }
+
+    @Test
+    fun smartMergeCombinesGuestAndCloudWithoutOverwritingOrDuplicating() = runTest {
+        // 1. Build a Cloud backup representing previous play
+        val day20200 = 20200L
+        repeat(4) { i -> hubRepository.recordDailyActivity(day20200 - 3 + i) }
+        // Advance streak to 4/4, also bump bestStreakDays to 5
+        val cloudPid = "cloud-player-id-1234"
+        hubRepository.saveLeaderboardProfile(enabled = true, pseudo = "EkHo", playerId = cloudPid)
+        astraRepository.recordCampaignVictory(levelNumber = 1, starsEarned = 2, score = 3000, linesCleared = 10, quadsCleared = 1)
+        astraRepository.recordEndlessRun(score = 10_000, wave = 4, linesCleared = 30, quadsCleared = 2, maxCombo = 4, powerUpsCollected = 3)
+        prismRepository.recordEndlessRun(score = 200_000, wave = 15, bricksBroken = 250, maxCombo = 10, powerUpsCollected = 18)
+        prismRepository.saveEndlessRunState("""{"score":20000,"endlessWave":6}""")
+        customThemeStore.saveTheme(CustomThemeSpec(id = "cloud_t1", name = "Cloud Theme", bgMode = CustomBgMode.NONE))
+
+        val cloudBackupJson = HubBackupManager.exportFullBackupJson(
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore,
+            pretty = false
+        )
+
+        // 2. Clear local data to simulate fresh Guest session playing on the next consecutive day
+        hubRepository.eraseAllHubData()
+        astraRepository.eraseAllSavedData()
+        prismRepository.eraseAllSavedData()
+        customThemeStore.clearAll()
+
+        hubRepository.recordDailyActivity(day20200 + 1) // Consecutive day -> should merge with Cloud streak 4 -> 5!
+        astraRepository.recordCampaignVictory(levelNumber = 1, starsEarned = 3, score = 4800, linesCleared = 12, quadsCleared = 2)
+        astraRepository.recordCampaignVictory(levelNumber = 2, starsEarned = 2, score = 3500, linesCleared = 9, quadsCleared = 1)
+        astraRepository.recordEndlessRun(score = 4_000, wave = 2, linesCleared = 8, quadsCleared = 0, maxCombo = 2, powerUpsCollected = 1)
+        prismRepository.recordCampaignVictory(levelNumber = 1, starsEarned = 3, score = 5000, bricksBroken = 40)
+        prismRepository.saveEndlessRunState("""{"score":45000,"endlessWave":9}""")
+        customThemeStore.saveTheme(CustomThemeSpec(id = "guest_t1", name = "Guest Theme", bgMode = CustomBgMode.NONE))
+
+        val mergeResult = HubBackupManager.mergeCloudBackupJson(
+            rawCloudJson = cloudBackupJson,
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        )
+        assertTrue(mergeResult.isSuccess)
+        val summary = mergeResult.getOrThrow()
+        assertTrue(summary.mergedLocalProgress)
+        assertEquals(2, summary.gamesRestored)
+        assertEquals(2, summary.customThemesRestored)
+
+        val mergedHub = hubRepository.hubStateFlow.first()
+        assertEquals(5, mergedHub.currentStreakDays)
+        assertEquals(5, mergedHub.bestStreakDays)
+        assertEquals(day20200 + 1, mergedHub.lastPlayedEpochDay)
+
+        val mergedAstra = astraRepository.progressFlow.first()
+        assertEquals(3, mergedAstra.highestUnlockedLevel)
+        assertEquals(3, mergedAstra.levelStars[1])
+        assertEquals(4800, mergedAstra.levelBestScores[1])
+        assertEquals(2, mergedAstra.levelStars[2])
+        assertEquals(3500, mergedAstra.levelBestScores[2])
+        assertEquals(10_000, mergedAstra.endlessHighScore) // Cloud kept, NOT overwritten by 4000 and NOT summed to 14000
+        assertEquals(4, mergedAstra.endlessBestWave)
+        assertEquals(40, mergedAstra.totalLinesCleared) // max(10+30=40, 12+9+8=29)
+
+        val mergedPrism = prismRepository.progressFlow.first()
+        assertEquals(200_000, mergedPrism.endlessHighScore)
+        assertEquals(15, mergedPrism.endlessBestWave)
+        assertEquals(3, mergedPrism.levelStars[1])
+        assertEquals(5000, mergedPrism.levelBestScores[1])
+        assertTrue(mergedPrism.savedEndlessRunJson.contains("45000"))
+
+        val mergedThemeIds = customThemeStore.themes.value.map { it.id }.toSet()
+        assertEquals(setOf("cloud_t1", "guest_t1"), mergedThemeIds)
+
+        // 3. Fresh empty device + Cloud backup -> mergedLocalProgress == false and Cloud intact
+        hubRepository.eraseAllHubData()
+        astraRepository.eraseAllSavedData()
+        prismRepository.eraseAllSavedData()
+        customThemeStore.clearAll()
+
+        val cleanRestore = HubBackupManager.mergeCloudBackupJson(
+            rawCloudJson = cloudBackupJson,
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            customThemeStore = customThemeStore
+        ).getOrThrow()
+        assertFalse(cleanRestore.mergedLocalProgress)
+        assertEquals(10_000, astraRepository.progressFlow.first().endlessHighScore)
+        assertEquals(200_000, prismRepository.progressFlow.first().endlessHighScore)
+    }
 }

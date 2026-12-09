@@ -89,6 +89,7 @@ class PrismBreakSessionController(
     private var lastLoadedBgKey: String? = null
     private var lastActiveLevel = 1
     private var lastRunWasEndless = false
+    private var lastObservedEndlessWave = 1
     private var currentScreenJob: Job? = null
 
     private val tiltController = TiltController(appContext) { normalizedX ->
@@ -152,10 +153,11 @@ class PrismBreakSessionController(
                 }
             }
             launch {
-                progress.collect { prog ->
-                    if (!prog.tutorialSeen && _currentScreen.value == PrismScreen.HOME) {
-                        _showTutorialDialog.value = true
-                    }
+                val persisted = repository.progressFlow.first()
+                if (!persisted.tutorialSeen && _currentScreen.value == PrismScreen.HOME) {
+                    _showTutorialDialog.value = true
+                }
+                repository.progressFlow.collect {
                     syncTiltRegistration()
                 }
             }
@@ -262,14 +264,13 @@ class PrismBreakSessionController(
 
     fun dismissTutorial() {
         _showTutorialDialog.value = false
-        if (!progress.value.tutorialSeen) {
-            scope.launch { repository.markTutorialSeen() }
-        }
+        repository.markTutorialSeenAsync()
     }
 
     fun navigateTo(screen: PrismScreen) {
         if (_currentScreen.value == PrismScreen.GAME && screen != PrismScreen.GAME) {
             flushLiveStats(countGamePlayed = false)
+            persistEndlessRunIfNeeded()
             gameEngine.pause()
             bridge.onSetInActiveGame(false)
         } else if (screen == PrismScreen.GAME) {
@@ -292,11 +293,20 @@ class PrismBreakSessionController(
         syncTiltRegistration()
     }
 
-    fun startEndlessMode() {
+    fun startEndlessMode(forceFresh: Boolean = false) {
         lastRunWasEndless = true
         refreshArenaBackground()
-        gameEngine.startEndlessMode(progress.value.endlessHighScore)
+        val savedJson = if (!forceFresh) progress.value.savedEndlessRunJson else ""
+        val resumed = savedJson.isNotBlank() &&
+            gameEngine.restoreEndlessRunJson(savedJson, progress.value.endlessHighScore)
+        if (!resumed) {
+            if (forceFresh || savedJson.isNotBlank()) {
+                repository.saveEndlessRunStateAsync(null)
+            }
+            gameEngine.startEndlessMode(progress.value.endlessHighScore)
+        }
         _snapshot.value = gameEngine.snapshot()
+        lastObservedEndlessWave = _snapshot.value.endlessWave
         bridge.onRecordDailyActivity()
         bridge.onSetInActiveGame(true)
         _currentScreen.value = PrismScreen.GAME
@@ -305,10 +315,15 @@ class PrismBreakSessionController(
 
     fun stepSimulation(dt: Float) {
         gameEngine.step(dt)
-        _snapshot.value = gameEngine.snapshot()
-        if (_snapshot.value.status == GameStatus.VICTORY ||
-            _snapshot.value.status == GameStatus.GAME_OVER ||
-            _snapshot.value.status == GameStatus.CAMPAIGN_COMPLETE
+        val snap = gameEngine.snapshot()
+        _snapshot.value = snap
+        if (lastRunWasEndless && snap.isEndlessMode && snap.endlessWave != lastObservedEndlessWave) {
+            lastObservedEndlessWave = snap.endlessWave
+            persistEndlessRunIfNeeded()
+        }
+        if (snap.status == GameStatus.VICTORY ||
+            snap.status == GameStatus.GAME_OVER ||
+            snap.status == GameStatus.CAMPAIGN_COMPLETE
         ) {
             syncTiltRegistration()
         }
@@ -330,6 +345,7 @@ class PrismBreakSessionController(
         _snapshot.value = gameEngine.snapshot()
         syncTiltRegistration()
         flushLiveStats(countGamePlayed = false)
+        persistEndlessRunIfNeeded()
     }
 
     fun resumeGame() {
@@ -340,7 +356,7 @@ class PrismBreakSessionController(
 
     fun restartCurrentLevel() {
         flushLiveStats(countGamePlayed = false)
-        if (lastRunWasEndless) startEndlessMode() else startCampaignLevel(lastActiveLevel)
+        if (lastRunWasEndless) startEndlessMode(forceFresh = true) else startCampaignLevel(lastActiveLevel)
     }
 
     fun nextLevel() {
@@ -352,6 +368,7 @@ class PrismBreakSessionController(
 
     fun quitGameToMenu() {
         flushLiveStats(countGamePlayed = false)
+        persistEndlessRunIfNeeded()
         gameEngine.pause()
         tiltController.stop()
         bridge.onSetInActiveGame(false)
@@ -360,6 +377,7 @@ class PrismBreakSessionController(
 
     fun quitGameToHome() {
         flushLiveStats(countGamePlayed = false)
+        persistEndlessRunIfNeeded()
         gameEngine.pause()
         tiltController.stop()
         bridge.onSetInActiveGame(false)
@@ -512,9 +530,28 @@ class PrismBreakSessionController(
         }
     }
 
+    private fun persistEndlessRunIfNeeded() {
+        if (!lastRunWasEndless) return
+        val json = gameEngine.exportEndlessRunJson()
+        if (json != null) {
+            repository.saveEndlessRunStateAsync(json)
+        } else if (gameEngine.snapshot().status == GameStatus.GAME_OVER) {
+            repository.saveEndlessRunStateAsync(null)
+        }
+    }
+
+    fun onAppStop() {
+        if (_currentScreen.value == PrismScreen.GAME) {
+            pauseGame()
+        } else {
+            persistEndlessRunIfNeeded()
+        }
+    }
+
     fun dispose() {
         tiltController.stop()
         flushLiveStats(countGamePlayed = false)
+        persistEndlessRunIfNeeded()
         bridge.onSetInActiveGame(false)
         currentScreenJob?.cancel()
     }

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
@@ -97,6 +98,7 @@ import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubState
 import re.ekho.gaming.ui.components.GameLogoArtwork
+import re.ekho.gaming.ui.components.HubAccountOnboardingDialog
 
 @Composable
 fun HubHomeScreen(
@@ -109,10 +111,18 @@ fun HubHomeScreen(
     isCheckingUpdate: Boolean,
     showReminderOnboardingDialog: Boolean,
     showStreakWelcomeDialog: Boolean,
+    showAccountOnboardingDialog: Boolean,
+    isAuthBusy: Boolean,
+    authError: String?,
+    showAuthSupportContact: Boolean = false,
     onDismissBanner: () -> Unit,
     onAcceptReminderOnboarding: () -> Unit,
     onDeclineReminderOnboarding: () -> Unit,
     onDismissStreakDialog: () -> Unit,
+    onClearAuthError: () -> Unit,
+    onRegisterAccount: (String, String, () -> Unit) -> Unit,
+    onLoginAccount: (String, String, () -> Unit) -> Unit,
+    onPlayGuestOnboarding: () -> Unit,
     onPlayGame: (String) -> Unit,
     onInstallGame: (String) -> Unit,
     onUninstallGame: (String) -> Unit,
@@ -123,6 +133,7 @@ fun HubHomeScreen(
     onPreviousMusic: () -> Unit,
     onNextMusic: () -> Unit,
     onOpenData: () -> Unit,
+    onOpenLeaderboard: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
     onCheckUpdates: () -> Unit
@@ -340,47 +351,88 @@ fun HubHomeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Carte dédiée à la vérification des mises à jour
+            // Ligne d'actions rapides : Classement & Mises à jour
             val updateAccent = readableAccentForTheme(theme.accentPrimary, theme.isLight)
-            Surface(
-                onClick = onCheckUpdates,
-                enabled = !isCheckingUpdate,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("hub_check_updates_btn"),
-                shape = RoundedCornerShape(18.dp),
-                color = if (theme.isLight) Color.White else updateAccent.copy(alpha = 0.12f),
-                border = BorderStroke(
-                    width = if (theme.isLight) 1.3.dp else 1.1.dp,
-                    color = updateAccent.copy(alpha = if (theme.isLight) 0.78f else 0.62f)
-                )
+            val goldAccent = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
+                Surface(
+                    onClick = onOpenLeaderboard,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        .weight(1f)
+                        .testTag("hub_leaderboard_btn"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (theme.isLight) Color.White else goldAccent.copy(alpha = 0.12f),
+                    border = BorderStroke(
+                        width = if (theme.isLight) 1.3.dp else 1.1.dp,
+                        color = goldAccent.copy(alpha = if (theme.isLight) 0.78f else 0.62f)
+                    )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SystemUpdate,
-                        contentDescription = null,
-                        tint = if (isCheckingUpdate) theme.textSecondary else updateAccent,
-                        modifier = Modifier.size(19.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = null,
+                            tint = goldAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Classement",
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp),
+                            color = theme.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onCheckUpdates,
+                    enabled = !isCheckingUpdate,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("hub_check_updates_btn"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (theme.isLight) Color.White else updateAccent.copy(alpha = 0.12f),
+                    border = BorderStroke(
+                        width = if (theme.isLight) 1.3.dp else 1.1.dp,
+                        color = updateAccent.copy(alpha = if (theme.isLight) 0.78f else 0.62f)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = if (isCheckingUpdate) {
-                            "Vérification des mises à jour..."
-                        } else {
-                            "Vérifier les mises à jour"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-                        color = if (isCheckingUpdate) theme.textSecondary else theme.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = if (isCheckingUpdate) theme.textSecondary else updateAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isCheckingUpdate) "Vérif..." else "Mises à jour",
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp),
+                            color = if (isCheckingUpdate) theme.textSecondary else theme.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -674,6 +726,17 @@ fun HubHomeScreen(
                 currentStreak = hubState.currentStreakDays,
                 bestStreak = hubState.bestStreakDays,
                 onDismiss = onDismissStreakDialog
+            )
+        } else if (showAccountOnboardingDialog) {
+            HubAccountOnboardingDialog(
+                theme = theme,
+                isBusy = isAuthBusy,
+                errorMessage = authError,
+                showSupportContact = showAuthSupportContact,
+                onClearError = onClearAuthError,
+                onRegisterAccount = onRegisterAccount,
+                onLoginAccount = onLoginAccount,
+                onPlayGuest = onPlayGuestOnboarding
             )
         }
 

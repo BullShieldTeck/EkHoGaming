@@ -1,6 +1,8 @@
 package re.ekho.gaming.prismbreak.engine
 
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.core.ui.theme.GameThemes
 import kotlin.math.PI
@@ -77,6 +79,8 @@ class GameEngine(
 
     private var laserCooldown = 0f
     private var bossActionTimer = 0f
+    private var bossCycleCount = 0
+    private var bossCoreHitsSinceDrop = 0
     private var shakeIntensity = 0f
     private var shieldPulse = 0f
     private var accumulator = 0f
@@ -173,7 +177,9 @@ class GameEngine(
 
         balls.clear()
         balls.add(createAttachedBall(offsetX = 0f))
-        bossActionTimer = 4.5f
+        bossActionTimer = 4.0f
+        bossCycleCount = 0
+        bossCoreHitsSinceDrop = 0
         shakeIntensity = 0f
         shieldPulse = 0f
         status = GameStatus.READY_TO_LAUNCH
@@ -408,8 +414,8 @@ class GameEngine(
 
         bossActionTimer -= dt
         if (bossActionTimer <= 0f) {
-            bossActionTimer = 6.0f
-            // Boss emits a pulse and restores 1 shield brick or drops a tactical power-up
+            bossActionTimer = 5.5f
+            bossCycleCount++
             val core = bossCores.random(rnd)
             shockwaves.add(
                 Shockwave(
@@ -421,11 +427,16 @@ class GameEngine(
                     color = theme.accentSecondary
                 )
             )
-            // Restore HP to damaged shield if present
-            val damagedShield = bricks.firstOrNull { it.type == BrickType.BOSS_SHIELD && it.hp < it.maxHp }
-            if (damagedShield != null) {
-                damagedShield.hp += 1
-                spawnPopup(damagedShield.centerX, damagedShield.y, "BOUCLIER +1", theme.accentSecondary)
+            // Lâche régulièrement un boost offensif/soutien pour garder le combat dynamique
+            spawnBossTacticalPowerUp(core.centerX, core.y + core.height)
+
+            // Régénère 1 PV de bouclier uniquement un cycle sur deux
+            if (bossCycleCount % 2 == 0) {
+                val damagedShield = bricks.firstOrNull { it.type == BrickType.BOSS_SHIELD && it.hp < it.maxHp }
+                if (damagedShield != null) {
+                    damagedShield.hp += 1
+                    spawnPopup(damagedShield.centerX, damagedShield.y, "BOUCLIER +1", theme.accentSecondary)
+                }
             }
         }
     }
@@ -775,7 +786,9 @@ class GameEngine(
         }
 
         val dmg = when {
-            isFireball && brick.type != BrickType.BOSS_CORE -> 99
+            isFireball && brick.type == BrickType.BOSS_CORE -> 3
+            isFireball -> 99
+            isExplosion && brick.type == BrickType.BOSS_CORE -> 4
             isExplosion -> 3
             else -> 1
         }
@@ -793,6 +806,16 @@ class GameEngine(
             onSoundEvent(GameSoundEvent.BrickHit(combo, destroyed = false))
             onHapticLight()
             spawnBurst(brick.centerX, brick.centerY, brickColor(brick), count = 5)
+            if (brick.type == BrickType.BOSS_CORE) {
+                if (isFireball) {
+                    spawnPopup(brick.centerX, brick.y, "-3 FEU", PowerUpType.FIREBALL.badgeColor)
+                }
+                bossCoreHitsSinceDrop++
+                if (bossCoreHitsSinceDrop >= 5) {
+                    bossCoreHitsSinceDrop = 0
+                    spawnBossTacticalPowerUp(brick.centerX, brick.y + brick.height)
+                }
+            }
         }
     }
 
@@ -883,6 +906,28 @@ class GameEngine(
                 type = type
             )
         )
+    }
+
+    private fun spawnBossTacticalPowerUp(x: Float, y: Float) {
+        if (powerUps.size >= 4) return
+        val combatPool = listOf(
+            PowerUpType.MULTI_BALL,
+            PowerUpType.LASER,
+            PowerUpType.FIREBALL,
+            PowerUpType.CHAIN_BOMB,
+            PowerUpType.WIDE_PADDLE,
+            PowerUpType.SHIELD
+        )
+        val chosen = combatPool[rnd.nextInt(combatPool.size)]
+        powerUps.add(
+            FallingPowerUp(
+                id = nextEntityId++,
+                x = x.coerceIn(60f, GameConstants.WORLD_WIDTH - 60f),
+                y = y,
+                type = chosen
+            )
+        )
+        spawnPopup(x.coerceIn(80f, GameConstants.WORLD_WIDTH - 80f), y - 10f, "BOOST !", chosen.badgeColor)
     }
 
     private fun pickPowerUpType(guaranteedGood: Boolean): PowerUpType {
@@ -1100,6 +1145,171 @@ class GameEngine(
             shakeIntensity = shakeIntensity,
             shieldPulse = shieldPulse
         )
+    }
+
+    fun exportEndlessRunJson(): String? {
+        if (!isEndlessMode || status == GameStatus.GAME_OVER || lives <= 0) return null
+        if (endlessWave <= 1 && score <= 0 && bricksBrokenRun <= 0) return null
+        val meta = levelMeta ?: return null
+        val liveBricks = bricks.filter { it.isRequiredToClear }
+        if (liveBricks.isEmpty()) return null
+
+        val bricksArr = JSONArray()
+        for (b in bricks) {
+            bricksArr.put(
+                JSONObject().apply {
+                    put("id", b.id)
+                    put("x", b.x.toDouble())
+                    put("y", b.y.toDouble())
+                    put("width", b.width.toDouble())
+                    put("height", b.height.toDouble())
+                    put("type", b.type.name)
+                    put("hp", b.hp)
+                    put("maxHp", b.maxHp)
+                    put("colorIndex", b.colorIndex)
+                    put("vx", b.vx.toDouble())
+                    put("minX", b.minX.toDouble())
+                    put("maxX", b.maxX.toDouble())
+                    put("regenTimer", b.regenTimer.toDouble())
+                }
+            )
+        }
+
+        val root = JSONObject().apply {
+            put("schema", 1)
+            put("endlessWave", endlessWave)
+            put("score", score)
+            put("lives", lives)
+            put("livesLostRun", livesLostRun)
+            put("combo", combo)
+            put("maxCombo", maxCombo)
+            put("totalBreakableBricks", totalBreakableBricks)
+            put("bossCycleCount", bossCycleCount)
+            put("bossCoreHitsSinceDrop", bossCoreHitsSinceDrop)
+            put("meta", JSONObject().apply {
+                put("number", meta.number)
+                put("chapter", meta.chapter)
+                put("chapterTitle", meta.chapterTitle)
+                put("name", meta.name)
+                put("isBoss", meta.isBoss)
+                put("baseSpeed", meta.baseSpeed.toDouble())
+            })
+            put("timers", JSONObject().apply {
+                put("fireball", fireballTimer.toDouble())
+                put("wide", wideTimer.toDouble())
+                put("shrink", shrinkTimer.toDouble())
+                put("magnet", magnetTimer.toDouble())
+                put("laser", laserTimer.toDouble())
+                put("shield", shieldTimer.toDouble())
+                put("slow", slowTimer.toDouble())
+                put("speedSurge", speedSurgeTimer.toDouble())
+                put("chainBomb", chainBombCharges)
+            })
+            put("bricks", bricksArr)
+        }
+        return root.toString()
+    }
+
+    fun restoreEndlessRunJson(rawJson: String, bestEndlessScore: Int): Boolean {
+        if (rawJson.isBlank()) return false
+        return runCatching {
+            val root = JSONObject(rawJson)
+            val savedWave = root.optInt("endlessWave", 1).coerceAtLeast(1)
+            val savedLives = root.optInt("lives", 3)
+            if (savedLives <= 0) return false
+
+            val bricksArr = root.optJSONArray("bricks") ?: return false
+            if (bricksArr.length() == 0) return false
+
+            val restoredBricks = mutableListOf<Brick>()
+            var maxId = 1
+            for (i in 0 until bricksArr.length()) {
+                val item = bricksArr.optJSONObject(i) ?: continue
+                val type = runCatching {
+                    BrickType.valueOf(item.optString("type", BrickType.STANDARD.name))
+                }.getOrDefault(BrickType.STANDARD)
+                val id = item.optInt("id", i + 1)
+                if (id >= maxId) maxId = id + 1
+                val maxHp = item.optInt("maxHp", 1).coerceAtLeast(1)
+                val hp = item.optInt("hp", maxHp).coerceIn(1, maxHp)
+                restoredBricks.add(
+                    Brick(
+                        id = id,
+                        x = item.optDouble("x", 0.0).toFloat(),
+                        y = item.optDouble("y", 0.0).toFloat(),
+                        width = item.optDouble("width", 80.0).toFloat().coerceAtLeast(20f),
+                        height = item.optDouble("height", 40.0).toFloat().coerceAtLeast(16f),
+                        type = type,
+                        hp = hp,
+                        maxHp = maxHp,
+                        colorIndex = item.optInt("colorIndex", 0),
+                        vx = item.optDouble("vx", 0.0).toFloat(),
+                        minX = item.optDouble("minX", 24.0).toFloat(),
+                        maxX = item.optDouble("maxX", (GameConstants.WORLD_WIDTH - 24f).toDouble()).toFloat(),
+                        regenTimer = item.optDouble("regenTimer", 0.0).toFloat()
+                    )
+                )
+            }
+            if (restoredBricks.none { it.isRequiredToClear }) return false
+
+            val metaObj = root.optJSONObject("meta")
+            val restoredMeta = LevelMetadata(
+                number = metaObj?.optInt("number", savedWave) ?: savedWave,
+                chapter = metaObj?.optInt("chapter", ((savedWave - 1) / 5) + 1) ?: (((savedWave - 1) / 5) + 1),
+                chapterTitle = metaObj?.optString("chapterTitle", "Mode Arcade Infini") ?: "Mode Arcade Infini",
+                name = metaObj?.optString("name", "Vague #$savedWave") ?: "Vague #$savedWave",
+                isBoss = metaObj?.optBoolean("isBoss", savedWave % 5 == 0) ?: (savedWave % 5 == 0),
+                baseSpeed = metaObj?.optDouble("baseSpeed", 700.0)?.toFloat() ?: 700f,
+                starThresholds = Triple(1000, 3000, 6000)
+            )
+
+            isEndlessMode = true
+            endlessWave = savedWave
+            score = root.optInt("score", 0).coerceAtLeast(0)
+            bestScore = max(bestEndlessScore, score)
+            lives = savedLives.coerceIn(1, 6)
+            livesLostRun = root.optInt("livesLostRun", 0).coerceAtLeast(0)
+            combo = root.optInt("combo", 0).coerceAtLeast(0)
+            maxCombo = root.optInt("maxCombo", 0).coerceAtLeast(0)
+            bricksBrokenRun = 0
+            flushedBricksRun = 0
+            powerUpsCollectedRun = 0
+            flushedPowerUpsRun = 0
+            bossesDefeatedRun = 0
+            flushedBossesRun = 0
+            totalBreakableBricks = root.optInt("totalBreakableBricks", restoredBricks.count { it.isRequiredToClear })
+                .coerceAtLeast(1)
+            levelMeta = restoredMeta
+
+            bricks.clear()
+            bricks.addAll(restoredBricks)
+            nextEntityId = max(nextEntityId, maxId + 10)
+
+            resetArenaForServe()
+
+            val tObj = root.optJSONObject("timers")
+            if (tObj != null) {
+                fireballTimer = tObj.optDouble("fireball", 0.0).toFloat().coerceAtLeast(0f)
+                wideTimer = tObj.optDouble("wide", 0.0).toFloat().coerceAtLeast(0f)
+                shrinkTimer = tObj.optDouble("shrink", 0.0).toFloat().coerceAtLeast(0f)
+                magnetTimer = tObj.optDouble("magnet", 0.0).toFloat().coerceAtLeast(0f)
+                laserTimer = tObj.optDouble("laser", 0.0).toFloat().coerceAtLeast(0f)
+                shieldTimer = tObj.optDouble("shield", 0.0).toFloat().coerceAtLeast(0f)
+                slowTimer = tObj.optDouble("slow", 0.0).toFloat().coerceAtLeast(0f)
+                speedSurgeTimer = tObj.optDouble("speedSurge", 0.0).toFloat().coerceAtLeast(0f)
+                chainBombCharges = tObj.optInt("chainBomb", 0).coerceAtLeast(0)
+            }
+            bossCycleCount = root.optInt("bossCycleCount", 0).coerceAtLeast(0)
+            bossCoreHitsSinceDrop = root.optInt("bossCoreHitsSinceDrop", 0).coerceAtLeast(0)
+
+            spawnPopup(
+                GameConstants.WORLD_WIDTH * 0.5f,
+                GameConstants.WORLD_HEIGHT * 0.45f,
+                "REPRISE VAGUE $endlessWave",
+                theme.accentPrimary
+            )
+            true
+        }.getOrDefault(false)
     }
 
     companion object {

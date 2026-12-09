@@ -16,9 +16,11 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 import re.ekho.gaming.core.hub.HubSharedAudioState
+import re.ekho.gaming.core.leaderboard.LeaderboardValidator
 import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.SoundTimbre
 import java.util.Calendar
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
@@ -42,7 +44,11 @@ data class HubState(
     val streakReminderEnabled: Boolean = false,
     val streakReminderHour: Int = 20,
     val streakReminderMinute: Int = 0,
-    val reminderOnboardingSeen: Boolean = false
+    val reminderOnboardingSeen: Boolean = false,
+    val leaderboardOnboardingSeen: Boolean = false,
+    val leaderboardEnabled: Boolean = false,
+    val playerPseudo: String = "",
+    val playerId: String = ""
 ) {
     fun toSharedAudioState(): HubSharedAudioState = HubSharedAudioState(
         soundEnabled = soundEnabled,
@@ -79,6 +85,10 @@ class HubRepository(private val context: Context) {
         val STREAK_REMINDER_HOUR = intPreferencesKey("streak_reminder_hour")
         val STREAK_REMINDER_MINUTE = intPreferencesKey("streak_reminder_minute")
         val REMINDER_ONBOARDING_SEEN = booleanPreferencesKey("reminder_onboarding_seen")
+        val LEADERBOARD_ONBOARDING_SEEN = booleanPreferencesKey("leaderboard_onboarding_seen")
+        val LEADERBOARD_ENABLED = booleanPreferencesKey("leaderboard_enabled")
+        val PLAYER_PSEUDO = stringPreferencesKey("leaderboard_player_pseudo")
+        val PLAYER_ID = stringPreferencesKey("leaderboard_player_id")
     }
 
     val hubStateFlow: Flow<HubState> = context.hubDataStore.data.map { prefs ->
@@ -111,7 +121,11 @@ class HubRepository(private val context: Context) {
             streakReminderEnabled = prefs[Keys.STREAK_REMINDER_ENABLED] ?: false,
             streakReminderHour = (prefs[Keys.STREAK_REMINDER_HOUR] ?: 20).coerceIn(0, 23),
             streakReminderMinute = (prefs[Keys.STREAK_REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
-            reminderOnboardingSeen = prefs[Keys.REMINDER_ONBOARDING_SEEN] ?: false
+            reminderOnboardingSeen = prefs[Keys.REMINDER_ONBOARDING_SEEN] ?: false,
+            leaderboardOnboardingSeen = prefs[Keys.LEADERBOARD_ONBOARDING_SEEN] ?: false,
+            leaderboardEnabled = prefs[Keys.LEADERBOARD_ENABLED] ?: false,
+            playerPseudo = LeaderboardValidator.sanitizePseudo(prefs[Keys.PLAYER_PSEUDO] ?: ""),
+            playerId = (prefs[Keys.PLAYER_ID] ?: "").trim()
         )
     }
 
@@ -216,6 +230,45 @@ class HubRepository(private val context: Context) {
         context.hubDataStore.edit { prefs -> prefs[Keys.REMINDER_ONBOARDING_SEEN] = true }
     }
 
+    suspend fun markLeaderboardOnboardingSeen() {
+        context.hubDataStore.edit { prefs -> prefs[Keys.LEADERBOARD_ONBOARDING_SEEN] = true }
+    }
+
+    suspend fun ensurePlayerId(): String {
+        val current = hubStateFlow.first().playerId
+        if (current.isNotBlank()) return current
+        val generated = UUID.randomUUID().toString()
+        context.hubDataStore.edit { prefs ->
+            val existing = prefs[Keys.PLAYER_ID]?.trim().orEmpty()
+            if (existing.isBlank()) {
+                prefs[Keys.PLAYER_ID] = generated
+            }
+        }
+        return hubStateFlow.first().playerId.ifBlank { generated }
+    }
+
+    suspend fun saveLeaderboardProfile(enabled: Boolean, pseudo: String, playerId: String) {
+        val cleanPseudo = LeaderboardValidator.sanitizePseudo(pseudo)
+        context.hubDataStore.edit { prefs ->
+            prefs[Keys.LEADERBOARD_ENABLED] = enabled
+            prefs[Keys.PLAYER_PSEUDO] = cleanPseudo
+            prefs[Keys.PLAYER_ID] = playerId.trim()
+            if (enabled) {
+                prefs[Keys.LEADERBOARD_ONBOARDING_SEEN] = true
+            }
+        }
+    }
+
+    suspend fun disableLeaderboardProfile(clearPlayerId: Boolean = false) {
+        context.hubDataStore.edit { prefs ->
+            prefs[Keys.LEADERBOARD_ENABLED] = false
+            if (clearPlayerId) {
+                prefs.remove(Keys.PLAYER_PSEUDO)
+                prefs.remove(Keys.PLAYER_ID)
+            }
+        }
+    }
+
     suspend fun recordDailyActivity(todayEpochDay: Long = currentLocalEpochDay()): Boolean {
         var newDayRecorded = false
         context.hubDataStore.edit { prefs ->
@@ -259,6 +312,10 @@ class HubRepository(private val context: Context) {
             put("streakReminderHour", s.streakReminderHour)
             put("streakReminderMinute", s.streakReminderMinute)
             put("reminderOnboardingSeen", s.reminderOnboardingSeen)
+            put("leaderboardOnboardingSeen", s.leaderboardOnboardingSeen)
+            put("leaderboardEnabled", s.leaderboardEnabled)
+            put("playerPseudo", s.playerPseudo)
+            put("playerId", s.playerId)
         }
     }
 
@@ -315,6 +372,17 @@ class HubRepository(private val context: Context) {
             prefs[Keys.STREAK_REMINDER_HOUR] = obj.optInt("streakReminderHour", 20).coerceIn(0, 23)
             prefs[Keys.STREAK_REMINDER_MINUTE] = obj.optInt("streakReminderMinute", 0).coerceIn(0, 59)
             prefs[Keys.REMINDER_ONBOARDING_SEEN] = obj.optBoolean("reminderOnboardingSeen", false)
+            val importedPseudo = LeaderboardValidator.sanitizePseudo(obj.optString("playerPseudo", ""))
+            val importedPlayerId = obj.optString("playerId", "").trim()
+            val importedLbEnabled = obj.optBoolean("leaderboardEnabled", false) && importedPseudo.isNotBlank() && importedPlayerId.isNotBlank()
+            prefs[Keys.LEADERBOARD_ONBOARDING_SEEN] = obj.optBoolean("leaderboardOnboardingSeen", importedLbEnabled)
+            prefs[Keys.LEADERBOARD_ENABLED] = importedLbEnabled
+            if (importedPseudo.isNotBlank()) {
+                prefs[Keys.PLAYER_PSEUDO] = importedPseudo
+            }
+            if (importedPlayerId.isNotBlank()) {
+                prefs[Keys.PLAYER_ID] = importedPlayerId
+            }
         }
     }
 

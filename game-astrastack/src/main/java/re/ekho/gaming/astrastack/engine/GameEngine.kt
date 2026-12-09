@@ -1,6 +1,8 @@
 package re.ekho.gaming.astrastack.engine
 
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.core.ui.theme.GameThemes
 import kotlin.math.abs
@@ -1176,6 +1178,238 @@ class GameEngine(
             shakeIntensity = shakeIntensity,
             frameTick = frameTick
         )
+    }
+
+    fun exportEndlessRunJson(): String? {
+        if (!isEndlessMode || status == GameStatus.GAME_OVER) return null
+        if (endlessWave <= 1 && score <= 0 && totalRunLines <= 0) return null
+
+        val meta = currentLevelDef.meta
+        val cellsArr = JSONArray()
+        for (r in 0 until GameConstants.TOTAL_ROWS) {
+            for (c in 0 until GameConstants.COLS) {
+                val cell = grid[r][c]
+                if (cell.isOccupied) {
+                    cellsArr.put(
+                        JSONObject().apply {
+                            put("r", r)
+                            put("c", c)
+                            put("kind", cell.kind.name)
+                            put("colorIndex", cell.colorIndex)
+                            put("hp", cell.hp)
+                            put("maxHp", cell.maxHp)
+                        }
+                    )
+                }
+            }
+        }
+
+        val queueArr = JSONArray()
+        for (t in nextQueue) {
+            queueArr.put(t.name)
+        }
+
+        val root = JSONObject().apply {
+            put("schema", 1)
+            put("endlessWave", endlessWave)
+            put("score", score)
+            put("linesCleared", linesCleared)
+            put("totalRunLines", totalRunLines)
+            put("quadsClearedRun", quadsClearedRun)
+            put("combo", combo)
+            put("maxCombo", maxCombo)
+            put("backToBack", backToBack)
+            put("powerUpsCollected", powerUpsCollected)
+            put("bossesDefeatedRun", bossesDefeatedRun)
+            put("bossHp", bossHp)
+            put("bossMaxHp", bossMaxHp)
+            put("bossAttackTimer", bossAttackTimer.toDouble())
+            put("bossAttackInterval", bossAttackInterval.toDouble())
+            put("holdPiece", holdPiece?.name ?: "")
+            put("holdUsedThisTurn", holdUsedThisTurn)
+            put("nextQueue", queueArr)
+            activePiece?.let { ap ->
+                put("activePiece", JSONObject().apply {
+                    put("type", ap.type.name)
+                    put("x", ap.x)
+                    put("y", ap.y)
+                    put("rotation", ap.rotation)
+                    put("bonusCellIndex", ap.bonusCellIndex)
+                })
+            }
+            put("meta", JSONObject().apply {
+                put("number", meta.number)
+                put("chapter", meta.chapter)
+                put("chapterTitle", meta.chapterTitle)
+                put("name", meta.name)
+                put("targetLines", meta.targetLines)
+                put("isBoss", meta.isBoss)
+                put("bossName", meta.bossName)
+                put("baseFallInterval", meta.baseFallInterval.toDouble())
+            })
+            put("timers", JSONObject().apply {
+                put("slow", timers.slowRemaining.toDouble())
+                put("scoreDouble", timers.scoreDoubleRemaining.toDouble())
+                put("ghostLock", timers.ghostLockRemaining.toDouble())
+                put("gravitySurge", timers.gravitySurgeRemaining.toDouble())
+                put("blindFog", timers.blindFogRemaining.toDouble())
+                put("shieldCharges", timers.shieldCharges)
+            })
+            put("cells", cellsArr)
+        }
+        return root.toString()
+    }
+
+    fun restoreEndlessRunJson(rawJson: String, bestEndlessScore: Int): Boolean {
+        if (rawJson.isBlank()) return false
+        return runCatching {
+            val root = JSONObject(rawJson)
+            val savedWave = root.optInt("endlessWave", 1).coerceAtLeast(1)
+
+            val metaObj = root.optJSONObject("meta")
+            val restoredMeta = LevelMetadata(
+                number = metaObj?.optInt("number", savedWave) ?: savedWave,
+                chapter = metaObj?.optInt("chapter", ((savedWave - 1) / 5) + 1) ?: (((savedWave - 1) / 5) + 1),
+                chapterTitle = metaObj?.optString("chapterTitle", "Vortex Infini") ?: "Vortex Infini",
+                name = metaObj?.optString("name", "Vague #$savedWave") ?: "Vague #$savedWave",
+                targetLines = (metaObj?.optInt("targetLines", 10) ?: 10).coerceAtLeast(1),
+                isBoss = metaObj?.optBoolean("isBoss", savedWave % 5 == 0) ?: (savedWave % 5 == 0),
+                bossName = metaObj?.optString("bossName", "") ?: "",
+                baseFallInterval = metaObj?.optDouble("baseFallInterval", 0.72)?.toFloat() ?: 0.72f
+            )
+
+            for (r in 0 until GameConstants.TOTAL_ROWS) {
+                for (c in 0 until GameConstants.COLS) {
+                    grid[r][c] = GridCell()
+                }
+            }
+            val cellsArr = root.optJSONArray("cells")
+            if (cellsArr != null) {
+                for (i in 0 until cellsArr.length()) {
+                    val item = cellsArr.optJSONObject(i) ?: continue
+                    val r = item.optInt("r", -1)
+                    val c = item.optInt("c", -1)
+                    if (r !in 0 until GameConstants.TOTAL_ROWS || c !in 0 until GameConstants.COLS) continue
+                    val kind = runCatching {
+                        CellKind.valueOf(item.optString("kind", CellKind.NORMAL.name))
+                    }.getOrDefault(CellKind.NORMAL)
+                    if (kind == CellKind.EMPTY) continue
+                    val maxHp = item.optInt("maxHp", 1).coerceAtLeast(1)
+                    val hp = item.optInt("hp", maxHp).coerceIn(1, maxHp)
+                    grid[r][c] = GridCell(
+                        kind = kind,
+                        colorIndex = item.optInt("colorIndex", 0),
+                        hp = hp,
+                        maxHp = maxHp
+                    )
+                }
+            }
+
+            isEndlessMode = true
+            endlessWave = savedWave
+            currentLevelDef = LevelDefinition(
+                meta = restoredMeta,
+                seededCells = emptyList(),
+                bossMaxHp = root.optInt("bossMaxHp", 0).coerceAtLeast(0),
+                bossAttackInterval = root.optDouble("bossAttackInterval", 14.0).toFloat().coerceAtLeast(4f)
+            )
+            score = root.optInt("score", 0).coerceAtLeast(0)
+            bestScore = maxOf(bestEndlessScore, score)
+            linesCleared = root.optInt("linesCleared", 0).coerceAtLeast(0)
+            totalRunLines = root.optInt("totalRunLines", 0).coerceAtLeast(0)
+            quadsClearedRun = root.optInt("quadsClearedRun", 0).coerceAtLeast(0)
+            combo = root.optInt("combo", 0).coerceAtLeast(0)
+            maxCombo = root.optInt("maxCombo", 0).coerceAtLeast(0)
+            backToBack = root.optBoolean("backToBack", false)
+            earnedStars = 0
+            powerUpsCollected = root.optInt("powerUpsCollected", 0).coerceAtLeast(0)
+            bossesDefeatedRun = root.optInt("bossesDefeatedRun", 0).coerceAtLeast(0)
+
+            bossMaxHp = currentLevelDef.bossMaxHp
+            bossHp = root.optInt("bossHp", 0).coerceIn(0, bossMaxHp.coerceAtLeast(0))
+            bossAttackInterval = currentLevelDef.bossAttackInterval
+            bossAttackTimer = root.optDouble("bossAttackTimer", 0.0).toFloat().coerceAtLeast(0f)
+
+            val tObj = root.optJSONObject("timers")
+            timers = if (tObj != null) {
+                ActiveTimers(
+                    slowRemaining = tObj.optDouble("slow", 0.0).toFloat().coerceAtLeast(0f),
+                    scoreDoubleRemaining = tObj.optDouble("scoreDouble", 0.0).toFloat().coerceAtLeast(0f),
+                    ghostLockRemaining = tObj.optDouble("ghostLock", 0.0).toFloat().coerceAtLeast(0f),
+                    gravitySurgeRemaining = tObj.optDouble("gravitySurge", 0.0).toFloat().coerceAtLeast(0f),
+                    blindFogRemaining = tObj.optDouble("blindFog", 0.0).toFloat().coerceAtLeast(0f),
+                    shieldCharges = tObj.optInt("shieldCharges", 1).coerceIn(0, GameConstants.MAX_SHIELD_CHARGES)
+                )
+            } else {
+                ActiveTimers(shieldCharges = 1)
+            }
+
+            holdPiece = root.optString("holdPiece", "").takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { TetrominoType.valueOf(raw) }.getOrNull()
+            }
+            holdUsedThisTurn = root.optBoolean("holdUsedThisTurn", false)
+
+            bag.clear()
+            nextQueue.clear()
+            val qArr = root.optJSONArray("nextQueue")
+            if (qArr != null) {
+                for (i in 0 until qArr.length()) {
+                    runCatching { TetrominoType.valueOf(qArr.optString(i)) }.getOrNull()?.let {
+                        nextQueue.addLast(it)
+                    }
+                }
+            }
+            while (nextQueue.size < 4) {
+                nextQueue.addLast(drawFromBag())
+            }
+
+            val apObj = root.optJSONObject("activePiece")
+            val restoredActive = apObj?.let { ap ->
+                val type = runCatching { TetrominoType.valueOf(ap.optString("type")) }.getOrNull()
+                    ?: return@let null
+                ActivePiece(
+                    type = type,
+                    x = ap.optInt("x", 3),
+                    y = ap.optInt("y", 0),
+                    rotation = ap.optInt("rotation", 0),
+                    bonusCellIndex = ap.optInt("bonusCellIndex", -1)
+                )
+            }
+            if (restoredActive != null && !collides(restoredActive)) {
+                activePiece = restoredActive
+            } else {
+                spawnNextPiece()
+            }
+
+            pendingLinesDelta = 0
+            pendingQuadsDelta = 0
+            pendingBlocksDelta = 0
+            pendingPowerUpsDelta = 0
+            pendingBossesDelta = 0
+            pendingMaxCombo = 0
+
+            lineFlashes.clear()
+            particles.clear()
+            shockwaves.clear()
+            popups.clear()
+            shakeIntensity = 0f
+            fallAccumulator = -0.6f
+            groundedLockTimer = 0f
+            lockResetCount = 0
+            status = GameStatus.PLAYING
+
+            popups.add(
+                FloatingPopup(
+                    x = GameConstants.COLS * 0.5f,
+                    y = 9f,
+                    text = "REPRISE VAGUE $endlessWave",
+                    color = theme.accentPrimary,
+                    life = 1.2f,
+                    maxLife = 1.2f
+                )
+            )
+            true
+        }.getOrDefault(false)
     }
 
     companion object {

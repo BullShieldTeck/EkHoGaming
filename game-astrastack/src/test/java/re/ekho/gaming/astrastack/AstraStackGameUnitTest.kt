@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import re.ekho.gaming.astrastack.data.AstraStackRepository
+import re.ekho.gaming.astrastack.engine.GameEngine
 import re.ekho.gaming.astrastack.engine.LevelCatalog
 import re.ekho.gaming.core.data.ControlMode
 import re.ekho.gaming.core.ui.theme.SoundTimbre
@@ -71,5 +72,40 @@ class AstraStackGameUnitTest {
         assertEquals(ControlMode.TILT, restored.controlMode)
         assertEquals(SoundTimbre.RETRO_SYNTH, restored.soundPackOverride)
         assertTrue(restored.tutorialSeen)
+    }
+
+    @Test
+    fun endlessRunSerializesRestoresAndClearsOnGameOver() = runTest {
+        val engine = GameEngine()
+        engine.startEndlessMode(bestEndlessScore = 0)
+        engine.hardDrop()
+        engine.step(0.05f)
+
+        val beforeSnap = engine.snapshot()
+        assertTrue(beforeSnap.score > 0)
+        val savedJson = engine.exportEndlessRunJson()!!
+
+        val resumedEngine = GameEngine()
+        assertTrue(resumedEngine.restoreEndlessRunJson(savedJson, bestEndlessScore = 5000))
+        val afterSnap = resumedEngine.snapshot()
+        assertTrue(afterSnap.isEndlessMode)
+        assertEquals(beforeSnap.endlessWave, afterSnap.endlessWave)
+        assertEquals(beforeSnap.score, afterSnap.score)
+        assertEquals(beforeSnap.timers.shieldCharges, afterSnap.timers.shieldCharges)
+        val beforeOccupied = beforeSnap.visibleGrid.flatten().count { it.isOccupied }
+        val afterOccupied = afterSnap.visibleGrid.flatten().count { it.isOccupied }
+        assertTrue(beforeOccupied > 0)
+        assertEquals(beforeOccupied, afterOccupied)
+
+        repository.saveEndlessRunState(savedJson)
+        val withSaved = repository.progressFlow.first()
+        assertTrue(withSaved.hasSavedEndlessRun)
+        assertEquals(beforeSnap.endlessWave, withSaved.savedEndlessWave)
+        assertEquals(beforeSnap.score, withSaved.savedEndlessScore)
+
+        repository.recordEndlessRun(score = beforeSnap.score, wave = beforeSnap.endlessWave, linesCleared = 1, quadsCleared = 0)
+        val afterGameOver = repository.progressFlow.first()
+        assertFalse(afterGameOver.hasSavedEndlessRun)
+        assertEquals(0, afterGameOver.savedEndlessWave)
     }
 }

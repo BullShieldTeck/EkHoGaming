@@ -7,6 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import re.ekho.gaming.astrastack.data.AstraStackRepository
 import re.ekho.gaming.astrastack.ui.components.QuickTutorialDialog
 import re.ekho.gaming.astrastack.ui.screens.AboutScreen
@@ -42,6 +45,19 @@ fun AstraStackGameHost(
         onDispose { controller.dispose() }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, controller) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                controller.onAppStop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     val screen by controller.currentScreen.collectAsState()
     val progress by controller.progress.collectAsState()
     val activeTheme by controller.activeTheme.collectAsState()
@@ -70,6 +86,7 @@ fun AstraStackGameHost(
                 onOpenStats = { controller.navigateTo(AstraScreen.STATS_BADGES) },
                 onOpenSettings = { controller.navigateTo(AstraScreen.SETTINGS) },
                 onOpenAbout = { controller.navigateTo(AstraScreen.ABOUT) },
+                onOpenLeaderboard = { bridge.onOpenLeaderboard("astrastack") },
                 onToggleMusic = bridge.onToggleMusic,
                 musicState = musicState,
                 onPreviousMusic = bridge.onPreviousMusic,

@@ -9,9 +9,13 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import re.ekho.gaming.core.data.ControlMode
 import re.ekho.gaming.core.hub.GameSummaryStats
@@ -39,10 +43,26 @@ data class AstraStackProgress(
     val maxComboEver: Int = 0,
     val totalPowerUpsCollected: Int = 0,
     val customThemesCreated: Int = 0,
-    val tutorialSeen: Boolean = false
+    val tutorialSeen: Boolean = false,
+    val savedEndlessRunJson: String = ""
 ) {
     val totalStars: Int
         get() = levelStars.values.sum()
+
+    val savedEndlessWave: Int
+        get() = runCatching {
+            if (savedEndlessRunJson.isBlank()) 0
+            else JSONObject(savedEndlessRunJson).optInt("endlessWave", 0)
+        }.getOrDefault(0)
+
+    val savedEndlessScore: Int
+        get() = runCatching {
+            if (savedEndlessRunJson.isBlank()) 0
+            else JSONObject(savedEndlessRunJson).optInt("score", 0)
+        }.getOrDefault(0)
+
+    val hasSavedEndlessRun: Boolean
+        get() = savedEndlessWave > 0
 
     fun isThemeUnlocked(themeId: String, unlockAllThemes: Boolean = false): Boolean {
         if (unlockAllThemes || themeId.startsWith("custom_")) return true
@@ -57,11 +77,15 @@ data class AstraStackProgress(
         endlessHighScore = endlessHighScore,
         unlockedBadges = BadgeCatalog.unlockedIds(this, bestStreakDays).size,
         totalBadges = BadgeCatalog.all.size,
-        gamesPlayed = gamesPlayed
+        gamesPlayed = gamesPlayed,
+        campaignScoreSum = levelBestScores.values.sum(),
+        endlessBestWave = endlessBestWave
     )
 }
 
 class AstraStackRepository(private val context: Context) {
+
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private object Keys {
         val HIGHEST_LEVEL = intPreferencesKey("highest_level")
@@ -82,6 +106,7 @@ class AstraStackRepository(private val context: Context) {
         val POWERUPS_COLLECTED = intPreferencesKey("total_powerups_collected")
         val CUSTOM_THEMES_CREATED = intPreferencesKey("custom_themes_created")
         val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
+        val ENDLESS_RUN_JSON = stringPreferencesKey("endless_run_json")
     }
 
     val progressFlow: Flow<AstraStackProgress> = context.astraGameDataStore.data.map { prefs ->
@@ -110,7 +135,8 @@ class AstraStackRepository(private val context: Context) {
             maxComboEver = prefs[Keys.MAX_COMBO_EVER] ?: 0,
             totalPowerUpsCollected = prefs[Keys.POWERUPS_COLLECTED] ?: 0,
             customThemesCreated = prefs[Keys.CUSTOM_THEMES_CREATED] ?: 0,
-            tutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false
+            tutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false,
+            savedEndlessRunJson = prefs[Keys.ENDLESS_RUN_JSON] ?: ""
         )
     }
 
@@ -153,6 +179,7 @@ class AstraStackRepository(private val context: Context) {
             }
             prefs[Keys.MAX_COMBO_EVER] = max(prefs[Keys.MAX_COMBO_EVER] ?: 0, maxCombo)
             prefs[Keys.POWERUPS_COLLECTED] = (prefs[Keys.POWERUPS_COLLECTED] ?: 0) + powerUpsCollected
+            prefs.remove(Keys.ENDLESS_RUN_JSON)
         }
     }
 
@@ -178,6 +205,7 @@ class AstraStackRepository(private val context: Context) {
             prefs[Keys.GAMES_PLAYED] = (prefs[Keys.GAMES_PLAYED] ?: 0) + 1
             prefs[Keys.MAX_COMBO_EVER] = max(prefs[Keys.MAX_COMBO_EVER] ?: 0, maxCombo)
             prefs[Keys.POWERUPS_COLLECTED] = (prefs[Keys.POWERUPS_COLLECTED] ?: 0) + powerUpsCollected
+            prefs.remove(Keys.ENDLESS_RUN_JSON)
         }
     }
 
@@ -265,10 +293,30 @@ class AstraStackRepository(private val context: Context) {
         }
     }
 
+    suspend fun saveEndlessRunState(json: String?) {
+        context.astraGameDataStore.edit { prefs ->
+            if (json.isNullOrBlank()) {
+                prefs.remove(Keys.ENDLESS_RUN_JSON)
+            } else {
+                prefs[Keys.ENDLESS_RUN_JSON] = json
+            }
+        }
+    }
+
+    fun saveEndlessRunStateAsync(json: String?) {
+        persistScope.launch {
+            saveEndlessRunState(json)
+        }
+    }
+
     suspend fun markTutorialSeen() {
         context.astraGameDataStore.edit { prefs ->
             prefs[Keys.TUTORIAL_SEEN] = true
         }
+    }
+
+    fun markTutorialSeenAsync() {
+        persistScope.launch { markTutorialSeen() }
     }
 
     suspend fun resetProgressKeepSettings() {
@@ -314,6 +362,9 @@ class AstraStackRepository(private val context: Context) {
             put("totalPowerUpsCollected", p.totalPowerUpsCollected)
             put("customThemesCreated", p.customThemesCreated)
             put("tutorialSeen", p.tutorialSeen)
+            if (p.savedEndlessRunJson.isNotBlank()) {
+                put("endlessRunJson", p.savedEndlessRunJson)
+            }
         }
     }
 
@@ -348,6 +399,10 @@ class AstraStackRepository(private val context: Context) {
             prefs[Keys.POWERUPS_COLLECTED] = obj.optInt("totalPowerUpsCollected", 0).coerceAtLeast(0)
             prefs[Keys.CUSTOM_THEMES_CREATED] = obj.optInt("customThemesCreated", 0).coerceAtLeast(0)
             prefs[Keys.TUTORIAL_SEEN] = obj.optBoolean("tutorialSeen", false)
+            val savedRun = obj.optString("endlessRunJson", "")
+            if (savedRun.isNotBlank()) {
+                prefs[Keys.ENDLESS_RUN_JSON] = savedRun
+            }
         }
     }
 

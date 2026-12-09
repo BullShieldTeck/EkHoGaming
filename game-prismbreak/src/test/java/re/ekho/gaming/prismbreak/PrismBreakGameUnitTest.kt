@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import re.ekho.gaming.core.data.ControlMode
 import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import re.ekho.gaming.prismbreak.engine.BrickType
 import re.ekho.gaming.prismbreak.engine.GameEngine
 import re.ekho.gaming.prismbreak.engine.LevelCatalog
 import re.ekho.gaming.prismbreak.engine.PowerUpType
@@ -88,5 +89,98 @@ class PrismBreakGameUnitTest {
         assertEquals(ControlMode.TILT, restored.controlMode)
         assertEquals(SoundTimbre.CRYSTAL_GLASS, restored.soundPackOverride)
         assertTrue(restored.tutorialSeen)
+    }
+
+    @Test
+    fun endlessAndCampaignBossHpAreBalancedAndDropTacticalPowerUps() {
+        val wave5 = LevelCatalog.generateEndlessWave(5, kotlin.random.Random(42))
+        val wave5Cores = wave5.bricks.filter { it.type == BrickType.BOSS_CORE }
+        assertEquals(2, wave5Cores.size)
+        assertEquals(20, wave5Cores.sumOf { it.maxHp })
+
+        val wave10 = LevelCatalog.generateEndlessWave(10, kotlin.random.Random(42))
+        assertEquals(26, wave10.bricks.filter { it.type == BrickType.BOSS_CORE }.sumOf { it.maxHp })
+
+        val wave50 = LevelCatalog.generateEndlessWave(50, kotlin.random.Random(42))
+        assertTrue(wave50.bricks.filter { it.type == BrickType.BOSS_CORE }.sumOf { it.maxHp } <= 56)
+
+        for (bossLevel in 10..120 step 10) {
+            val def = LevelCatalog.getLevel(bossLevel)
+            val cores = def.bricks.filter { it.type == BrickType.BOSS_CORE }
+            assertTrue("Missing boss cores at level $bossLevel", cores.isNotEmpty())
+            assertTrue("Unbalanced core HP at level $bossLevel", cores.all { it.maxHp in 6..22 })
+        }
+
+        // Verify boss wave periodically spawns at least one helpful boost
+        val engine = GameEngine()
+        engine.startCampaignLevel(10, 0)
+        engine.onTapAction()
+        var droppedHelpfulBoost = false
+        repeat(100) {
+            val snap = engine.snapshot()
+            val ballX = snap.balls.firstOrNull()?.x
+            if (ballX != null) {
+                engine.movePaddleBy(ballX - snap.paddle.centerX)
+            }
+            if (snap.status == re.ekho.gaming.prismbreak.engine.GameStatus.READY_TO_LAUNCH) {
+                engine.onTapAction()
+            }
+            engine.step(0.05f)
+            if (engine.snapshot().powerUps.any { !it.type.isMalus }) {
+                droppedHelpfulBoost = true
+            }
+        }
+        assertTrue(droppedHelpfulBoost)
+    }
+
+    @Test
+    fun endlessRunSerializesRestoresAndClearsOnGameOver() = runTest {
+        val engine = GameEngine()
+        engine.startEndlessMode(bestEndlessScore = 0)
+        engine.onTapAction()
+        repeat(60) {
+            val snap = engine.snapshot()
+            val bx = snap.balls.firstOrNull()?.x
+            if (bx != null) engine.movePaddleBy(bx - snap.paddle.centerX)
+            engine.step(0.05f)
+        }
+        val beforeSnap = engine.snapshot()
+        assertTrue(beforeSnap.score > 0 || beforeSnap.bricks.isNotEmpty())
+        val savedJson = engine.exportEndlessRunJson()
+        // If score happened to be 0 before brick hit, nudge until at least one hit or force extra steps
+        val finalJson = if (savedJson == null) {
+            repeat(80) {
+                val snap = engine.snapshot()
+                val bx = snap.balls.firstOrNull()?.x
+                if (bx != null) engine.movePaddleBy(bx - snap.paddle.centerX)
+                engine.step(0.05f)
+            }
+            engine.exportEndlessRunJson()!!
+        } else {
+            savedJson
+        }
+        val snapBeforeRestore = engine.snapshot()
+
+        val resumedEngine = GameEngine()
+        assertTrue(resumedEngine.restoreEndlessRunJson(finalJson, bestEndlessScore = 9999))
+        val afterSnap = resumedEngine.snapshot()
+        assertTrue(afterSnap.isEndlessMode)
+        assertEquals(snapBeforeRestore.endlessWave, afterSnap.endlessWave)
+        assertEquals(snapBeforeRestore.score, afterSnap.score)
+        assertEquals(snapBeforeRestore.lives, afterSnap.lives)
+        assertEquals(snapBeforeRestore.bricks.size, afterSnap.bricks.size)
+        assertEquals(re.ekho.gaming.prismbreak.engine.GameStatus.READY_TO_LAUNCH, afterSnap.status)
+
+        repository.saveEndlessRunState(finalJson)
+        val withSaved = repository.progressFlow.first()
+        assertTrue(withSaved.hasSavedEndlessRun)
+        assertEquals(snapBeforeRestore.endlessWave, withSaved.savedEndlessWave)
+        assertEquals(snapBeforeRestore.score, withSaved.savedEndlessScore)
+
+        // Losing resets the saved endless run cleanly
+        repository.recordEndlessRun(score = snapBeforeRestore.score, wave = snapBeforeRestore.endlessWave, bricksBroken = 5)
+        val afterGameOver = repository.progressFlow.first()
+        assertFalse(afterGameOver.hasSavedEndlessRun)
+        assertEquals(0, afterGameOver.savedEndlessWave)
     }
 }

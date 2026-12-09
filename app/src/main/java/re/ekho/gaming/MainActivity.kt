@@ -30,6 +30,7 @@ import re.ekho.gaming.ui.HubViewModel
 import re.ekho.gaming.ui.screens.HubAboutScreen
 import re.ekho.gaming.ui.screens.HubDataScreen
 import re.ekho.gaming.ui.screens.HubHomeScreen
+import re.ekho.gaming.ui.screens.HubLeaderboardScreen
 import re.ekho.gaming.ui.screens.HubSettingsScreen
 import re.ekho.gaming.ui.screens.HubSplashScreen
 
@@ -60,6 +61,16 @@ class MainActivity : ComponentActivity() {
             val updateState by viewModel.updateState.collectAsState()
             val showReminderDialog by viewModel.showReminderOnboardingDialog.collectAsState()
             val showStreakDialog by viewModel.showStreakWelcomeDialog.collectAsState()
+            val showAccountOnboardingDialog by viewModel.showAccountOnboardingDialog.collectAsState()
+            val showAuthSupportContact by viewModel.showAuthSupportContact.collectAsState()
+            val showLeaderboardOverlay by viewModel.showLeaderboardOverlay.collectAsState()
+            val leaderboardSelectedMode by viewModel.leaderboardSelectedMode.collectAsState()
+            val leaderboardLoadState by viewModel.leaderboardLoadState.collectAsState()
+            val isSyncingLeaderboard by viewModel.isSyncingLeaderboard.collectAsState()
+            val isRefreshingLeaderboard by viewModel.isRefreshingLeaderboard.collectAsState()
+            val leaderboardRefreshNotice by viewModel.leaderboardRefreshNotice.collectAsState()
+            val isSavingPseudo by viewModel.isSavingPseudo.collectAsState()
+            val pseudoError by viewModel.pseudoError.collectAsState()
 
             LaunchedEffect(activeTheme.isLight) {
                 val controller = WindowInsetsControllerCompat(window, window.decorView)
@@ -102,10 +113,22 @@ class MainActivity : ComponentActivity() {
                                     isCheckingUpdate = isCheckingUpdate,
                                     showReminderOnboardingDialog = showReminderDialog,
                                     showStreakWelcomeDialog = showStreakDialog,
+                                    showAccountOnboardingDialog = showAccountOnboardingDialog,
+                                    isAuthBusy = isSavingPseudo,
+                                    authError = pseudoError,
+                                    showAuthSupportContact = showAuthSupportContact,
                                     onDismissBanner = { viewModel.dismissBanner() },
                                     onAcceptReminderOnboarding = { viewModel.acceptReminderOnboarding() },
                                     onDeclineReminderOnboarding = { viewModel.declineReminderOnboarding() },
                                     onDismissStreakDialog = { viewModel.dismissStreakDialog() },
+                                    onClearAuthError = { viewModel.clearPseudoError() },
+                                    onRegisterAccount = { pseudo, password, onDone ->
+                                        viewModel.registerAccount(pseudo, password, onDone)
+                                    },
+                                    onLoginAccount = { pseudo, password, onDone ->
+                                        viewModel.loginAccount(pseudo, password, onDone)
+                                    },
+                                    onPlayGuestOnboarding = { viewModel.chooseGuestOnboarding() },
                                     onPlayGame = { id -> viewModel.launchGame(id) },
                                     onInstallGame = { id -> viewModel.installGame(id) },
                                     onUninstallGame = { id -> viewModel.uninstallGame(id) },
@@ -116,6 +139,7 @@ class MainActivity : ComponentActivity() {
                                     onPreviousMusic = { viewModel.previousMusic() },
                                     onNextMusic = { viewModel.nextMusic() },
                                     onOpenData = { viewModel.navigateToHub(HubScreen.DATA) },
+                                    onOpenLeaderboard = { viewModel.openLeaderboard() },
                                     onOpenSettings = { viewModel.navigateToHub(HubScreen.SETTINGS) },
                                     onOpenAbout = { viewModel.navigateToHub(HubScreen.ABOUT) },
                                     onCheckUpdates = { viewModel.checkForUpdates() }
@@ -173,6 +197,39 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    }
+                }
+
+                if (showLeaderboardOverlay) {
+                    PrismBreakTheme(activeGameTheme = activeTheme) {
+                        HubLeaderboardScreen(
+                            theme = activeTheme,
+                            hubState = hubState,
+                            selectedMode = leaderboardSelectedMode,
+                            loadState = leaderboardLoadState,
+                            isSyncing = isSyncingLeaderboard,
+                            isRefreshing = isRefreshingLeaderboard,
+                            refreshNotice = leaderboardRefreshNotice,
+                            isSavingPseudo = isSavingPseudo,
+                            pseudoError = pseudoError,
+                            showAuthSupportContact = showAuthSupportContact,
+                            onSelectMode = { mode -> viewModel.selectLeaderboardMode(mode) },
+                            onRefresh = { viewModel.refreshLeaderboard() },
+                            onClearPseudoError = { viewModel.clearPseudoError() },
+                            onRegisterAccount = { pseudo, password, onDone ->
+                                viewModel.registerAccount(pseudo, password, onDone)
+                            },
+                            onLoginAccount = { pseudo, password, onDone ->
+                                viewModel.loginAccount(pseudo, password, onDone)
+                            },
+                            onRenamePseudo = { pseudo, onDone ->
+                                viewModel.renamePlayerPseudo(pseudo, onDone)
+                            },
+                            onDisableLeaderboard = { deleteOnline, onDone ->
+                                viewModel.disableLeaderboard(deleteOnline, onDone)
+                            },
+                            onBack = { viewModel.closeLeaderboard() }
+                        )
                     }
                 }
 

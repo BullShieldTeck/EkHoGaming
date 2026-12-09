@@ -1538,7 +1538,11 @@ object LevelCatalog {
         val index = (levelNumber - 1).coerceIn(0, rawLevels.lastIndex)
         val raw = rawLevels[index]
         val meta = allMetadata[index]
-        val bricks = parseGrid(raw.rows, levelNumber)
+        val coreCount = raw.rows.sumOf { r -> r.count { it == 'C' } }.coerceAtLeast(1)
+        val bossTier = (levelNumber / 10).coerceAtLeast(1)
+        val targetTotalBossHp = 18 + bossTier * 6 // 24 PV niv.10 -> 90 PV niv.120
+        val bossCoreHp = (targetTotalBossHp / coreCount).coerceIn(6, 22)
+        val bricks = parseGrid(raw.rows, idSeedOffset = levelNumber, bossCoreHp = bossCoreHp)
         return LevelDefinition(meta = meta, bricks = bricks)
     }
 
@@ -1597,11 +1601,17 @@ object LevelCatalog {
             }
         }
 
-        val bricks = parseGrid(grid.map { it.concatToString() }, wave * 100)
+        val bossTier = (wave / 5).coerceAtLeast(1)
+        val bossCoreHp = (7 + bossTier * 3).coerceAtMost(28) // Vague 5: 10 PV/cœur (20 total), Vague 10: 13 (26), max 28 (56)
+        val bricks = parseGrid(grid.map { it.concatToString() }, idSeedOffset = wave * 100, bossCoreHp = bossCoreHp)
         return LevelDefinition(meta = meta, bricks = bricks)
     }
 
-    private fun parseGrid(rows: List<String>, seedOffset: Int): List<Brick> {
+    private fun parseGrid(
+        rows: List<String>,
+        idSeedOffset: Int,
+        bossCoreHp: Int
+    ): List<Brick> {
         val marginX = 28f
         val gapX = 8f
         val gapY = 10f
@@ -1612,7 +1622,7 @@ object LevelCatalog {
         val startY = 118f
 
         val list = mutableListOf<Brick>()
-        var idCounter = 1 + seedOffset * 200
+        var idCounter = 1 + idSeedOffset * 200
 
         rows.forEachIndexed { rIdx, row ->
             row.take(cols).forEachIndexed { cIdx, ch ->
@@ -1630,7 +1640,7 @@ object LevelCatalog {
                     'M' -> Triple(BrickType.MOVING, 2, if ((rIdx + cIdx) % 2 == 0) 115f else -115f)
                     'R' -> Triple(BrickType.REGENERATING, 2, 0f)
                     'B' -> Triple(BrickType.BONUS_GUARANTEED, 1, 0f)
-                    'C' -> Triple(BrickType.BOSS_CORE, 14 + (seedOffset / 10) * 6, if (cIdx < 5) 75f else -75f)
+                    'C' -> Triple(BrickType.BOSS_CORE, bossCoreHp, if (cIdx < 5) 75f else -75f)
                     'S' -> Triple(BrickType.BOSS_SHIELD, 3, if (rIdx % 2 == 0) 110f else -110f)
                     else -> Triple(BrickType.STANDARD, 1, 0f)
                 }

@@ -4,11 +4,31 @@ import org.json.JSONArray
 import org.json.JSONObject
 import re.ekho.gaming.astrastack.data.AstraStackRepository
 import re.ekho.gaming.core.data.CustomThemeStore
+import re.ekho.gaming.core.leaderboard.LeaderboardClient
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+
+import kotlin.math.max
 
 data class BackupImportSummary(
     val gamesRestored: Int,
     val customThemesRestored: Int
+)
+
+data class BackupMergeSummary(
+    val gamesRestored: Int,
+    val customThemesRestored: Int,
+    val mergedLocalProgress: Boolean
+)
+
+data class CloudBackupPayload(
+    val compactJson: String,
+    val contentHash: String
+)
+
+private data class ValidatedBackup(
+    val hubObj: JSONObject,
+    val gamesObj: JSONObject,
+    val themesArr: JSONArray
 )
 
 object HubBackupManager {
@@ -18,20 +38,57 @@ object HubBackupManager {
         hubRepository: HubRepository,
         astraRepository: AstraStackRepository,
         prismRepository: PrismBreakRepository,
-        customThemeStore: CustomThemeStore
+        customThemeStore: CustomThemeStore,
+        pretty: Boolean = true
     ): String {
-        val root = JSONObject().apply {
-            put("schemaVersion", SCHEMA_VERSION)
-            put("app", "EkHo Gaming")
-            put("exportedAtMillis", System.currentTimeMillis())
-            put("hub", hubRepository.exportStateJson())
-            put("games", JSONObject().apply {
-                put(GameRegistry.GAME_ASTRASTACK, astraRepository.exportStateJson())
-                put(GameRegistry.GAME_PRISMBREAK, prismRepository.exportStateJson())
-            })
-            put("customThemes", customThemeStore.exportAllToJsonArray())
+        val root = assembleBackupJson(
+            hubObj = hubRepository.exportStateJson(),
+            astraObj = astraRepository.exportStateJson(),
+            prismObj = prismRepository.exportStateJson(),
+            themesArr = customThemeStore.exportAllToJsonArray(),
+            exportedAtMillis = System.currentTimeMillis()
+        )
+        return if (pretty) root.toString(2) else root.toString()
+    }
+
+    suspend fun exportCloudBackupPayload(
+        hubRepository: HubRepository,
+        astraRepository: AstraStackRepository,
+        prismRepository: PrismBreakRepository,
+        customThemeStore: CustomThemeStore
+    ): CloudBackupPayload {
+        val hubObj = hubRepository.exportStateJson()
+        val astraObj = astraRepository.exportStateJson()
+        val prismObj = prismRepository.exportStateJson()
+        val themesArr = customThemeStore.exportAllToJsonArray()
+
+        val canonicalRoot = assembleBackupJson(hubObj, astraObj, prismObj, themesArr, exportedAtMillis = null)
+        val contentHash = LeaderboardClient.sha256Hex(canonicalRoot.toString())
+        val fullRoot = assembleBackupJson(hubObj, astraObj, prismObj, themesArr, exportedAtMillis = System.currentTimeMillis())
+        return CloudBackupPayload(
+            compactJson = fullRoot.toString(),
+            contentHash = contentHash
+        )
+    }
+
+    private fun assembleBackupJson(
+        hubObj: JSONObject,
+        astraObj: JSONObject,
+        prismObj: JSONObject,
+        themesArr: JSONArray,
+        exportedAtMillis: Long?
+    ): JSONObject = JSONObject().apply {
+        put("schemaVersion", SCHEMA_VERSION)
+        put("app", "EkHo Gaming")
+        if (exportedAtMillis != null) {
+            put("exportedAtMillis", exportedAtMillis)
         }
-        return root.toString(2)
+        put("hub", hubObj)
+        put("games", JSONObject().apply {
+            put(GameRegistry.GAME_ASTRASTACK, astraObj)
+            put(GameRegistry.GAME_PRISMBREAK, prismObj)
+        })
+        put("customThemes", themesArr)
     }
 
     suspend fun importFullBackupJson(
@@ -41,41 +98,282 @@ object HubBackupManager {
         prismRepository: PrismBreakRepository,
         customThemeStore: CustomThemeStore
     ): Result<BackupImportSummary> {
+        val parsed = parseAndValidateBackup(rawJson).getOrElse { return Result.failure(it) }
+
+        // Apply only after structural validation passes
+        hubRepository.importStateJson(parsed.hubObj)
+
+        var gamesRestored = 0
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_ASTRASTACK)?.let {
+            astraRepository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_PRISMBREAK)?.let {
+            prismRepository.importStateJson(it)
+            gamesRestored++
+        }
+
+        customThemeStore.replaceAllFromJsonArray(parsed.themesArr)
+
+        return Result.success(
+            BackupImportSummary(
+                gamesRestored = gamesRestored,
+                customThemesRestored = parsed.themesArr.length()
+            )
+        )
+    }
+
+    suspend fun mergeCloudBackupJson(
+        rawCloudJson: String,
+        hubRepository: HubRepository,
+        astraRepository: AstraStackRepository,
+        prismRepository: PrismBreakRepository,
+        customThemeStore: CustomThemeStore
+    ): Result<BackupMergeSummary> {
+        val cloud = parseAndValidateBackup(rawCloudJson).getOrElse { return Result.failure(it) }
+
+        val localHub = hubRepository.exportStateJson()
+        val localAstra = astraRepository.exportStateJson()
+        val localPrism = prismRepository.exportStateJson()
+        val localThemes = customThemeStore.exportAllToJsonArray()
+
+        val (mergedHub, hubContributed) = mergeHubStateJson(localHub, cloud.hubObj)
+        val (mergedAstra, astraContributed) = mergeGameStateJson(
+            localObj = localAstra,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_ASTRASTACK)
+        )
+        val (mergedPrism, prismContributed) = mergeGameStateJson(
+            localObj = localPrism,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_PRISMBREAK)
+        )
+        val (mergedThemes, themesContributed) = mergeCustomThemesJsonArray(localThemes, cloud.themesArr)
+
+        hubRepository.importStateJson(mergedHub)
+        var gamesRestored = 0
+        if (mergedAstra != null) {
+            astraRepository.importStateJson(mergedAstra)
+            gamesRestored++
+        }
+        if (mergedPrism != null) {
+            prismRepository.importStateJson(mergedPrism)
+            gamesRestored++
+        }
+        customThemeStore.replaceAllFromJsonArray(mergedThemes)
+
+        return Result.success(
+            BackupMergeSummary(
+                gamesRestored = gamesRestored,
+                customThemesRestored = mergedThemes.length(),
+                mergedLocalProgress = hubContributed || astraContributed || prismContributed || themesContributed
+            )
+        )
+    }
+
+    private fun parseAndValidateBackup(rawJson: String): Result<ValidatedBackup> {
         val root = runCatching { JSONObject(rawJson) }.getOrElse { err ->
             return Result.failure(IllegalArgumentException("Fichier JSON invalide : ${err.message}"))
         }
-
         val version = root.optInt("schemaVersion", -1)
         if (version != SCHEMA_VERSION) {
             return Result.failure(IllegalArgumentException("Version de sauvegarde non supportée ($version)."))
         }
-
         val hubObj = root.optJSONObject("hub")
             ?: return Result.failure(IllegalArgumentException("Bloc 'hub' manquant dans la sauvegarde."))
         val gamesObj = root.optJSONObject("games")
             ?: return Result.failure(IllegalArgumentException("Bloc 'games' manquant dans la sauvegarde."))
         val themesArr = root.optJSONArray("customThemes") ?: JSONArray()
+        return Result.success(ValidatedBackup(hubObj, gamesObj, themesArr))
+    }
 
-        // Apply only after structural validation passes
-        hubRepository.importStateJson(hubObj)
+    internal fun mergeHubStateJson(localObj: JSONObject, cloudObj: JSONObject): Pair<JSONObject, Boolean> {
+        val merged = JSONObject(cloudObj.toString())
 
-        var gamesRestored = 0
-        gamesObj.optJSONObject(GameRegistry.GAME_ASTRASTACK)?.let {
-            astraRepository.importStateJson(it)
-            gamesRestored++
+        val installedUnion = mutableSetOf<String>()
+        listOf(cloudObj.optJSONArray("installedGameIds"), localObj.optJSONArray("installedGameIds")).forEach { arr ->
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i).trim()
+                    if (id.isNotBlank() && GameRegistry.byId(id) != null) {
+                        installedUnion.add(id)
+                    }
+                }
+            }
         }
-        gamesObj.optJSONObject(GameRegistry.GAME_PRISMBREAK)?.let {
-            prismRepository.importStateJson(it)
-            gamesRestored++
-        }
-
-        customThemeStore.replaceAllFromJsonArray(themesArr)
-
-        return Result.success(
-            BackupImportSummary(
-                gamesRestored = gamesRestored,
-                customThemesRestored = themesArr.length()
-            )
+        merged.put("installedGameIds", JSONArray(installedUnion.sorted()))
+        merged.put(
+            "unlockAllThemes",
+            localObj.optBoolean("unlockAllThemes", false) || cloudObj.optBoolean("unlockAllThemes", false)
         )
+        merged.put(
+            "reminderOnboardingSeen",
+            localObj.optBoolean("reminderOnboardingSeen", false) || cloudObj.optBoolean("reminderOnboardingSeen", false)
+        )
+        merged.put("leaderboardOnboardingSeen", true)
+
+        val localLast = localObj.optLong("lastPlayedEpochDay", 0L).coerceAtLeast(0L)
+        val cloudLast = cloudObj.optLong("lastPlayedEpochDay", 0L).coerceAtLeast(0L)
+        val localCurr = localObj.optInt("currentStreakDays", 1).coerceAtLeast(1)
+        val cloudCurr = cloudObj.optInt("currentStreakDays", 1).coerceAtLeast(1)
+        val localBest = localObj.optInt("bestStreakDays", 1).coerceAtLeast(1)
+        val cloudBest = cloudObj.optInt("bestStreakDays", 1).coerceAtLeast(1)
+
+        val mergedLast = max(localLast, cloudLast)
+        val mergedCurr = when {
+            cloudLast > localLast -> cloudCurr
+            localLast > cloudLast -> {
+                val continued = if (localLast == cloudLast + 1L && cloudLast > 0L) cloudCurr + 1 else localCurr
+                max(localCurr, continued)
+            }
+            else -> max(localCurr, cloudCurr)
+        }
+        val mergedBest = max(max(localBest, cloudBest), mergedCurr)
+
+        merged.put("lastPlayedEpochDay", mergedLast)
+        merged.put("currentStreakDays", mergedCurr)
+        merged.put("bestStreakDays", mergedBest)
+
+        val contributed = mergedLast > cloudLast || mergedCurr > cloudCurr || mergedBest > cloudBest
+        return merged to contributed
+    }
+
+    internal fun mergeGameStateJson(
+        localObj: JSONObject?,
+        cloudObj: JSONObject?
+    ): Pair<JSONObject?, Boolean> {
+        if (cloudObj == null && localObj == null) return null to false
+        if (cloudObj == null) return localObj!! to true
+        if (localObj == null) return cloudObj to false
+
+        val merged = JSONObject(cloudObj.toString())
+        var contributed = false
+
+        val localLevel = localObj.optInt("highestUnlockedLevel", 1).coerceIn(1, 120)
+        val cloudLevel = cloudObj.optInt("highestUnlockedLevel", 1).coerceIn(1, 120)
+        if (localLevel > cloudLevel) contributed = true
+        merged.put("highestUnlockedLevel", max(localLevel, cloudLevel))
+
+        val (mergedStarsCsv, starsContributed) = mergeCsvIntMaps(
+            localObj.optString("levelStarsCsv", ""),
+            cloudObj.optString("levelStarsCsv", "")
+        )
+        if (starsContributed) contributed = true
+        merged.put("levelStarsCsv", mergedStarsCsv)
+
+        val (mergedScoresCsv, scoresContributed) = mergeCsvIntMaps(
+            localObj.optString("levelBestScoresCsv", ""),
+            cloudObj.optString("levelBestScoresCsv", "")
+        )
+        if (scoresContributed) contributed = true
+        merged.put("levelBestScoresCsv", mergedScoresCsv)
+
+        val maxKeys = listOf(
+            "endlessHighScore" to 0,
+            "endlessBestWave" to 1,
+            "totalLinesCleared" to 0,
+            "totalQuadsCleared" to 0,
+            "totalBricksBroken" to 0,
+            "gamesPlayed" to 0,
+            "bossesDefeated" to 0,
+            "maxComboEver" to 0,
+            "totalPowerUpsCollected" to 0,
+            "customThemesCreated" to 0
+        )
+        for ((key, defaultVal) in maxKeys) {
+            if (localObj.has(key) || cloudObj.has(key)) {
+                val lVal = localObj.optInt(key, defaultVal)
+                val cVal = cloudObj.optInt(key, defaultVal)
+                if (lVal > cVal) contributed = true
+                merged.put(key, max(lVal, cVal))
+            }
+        }
+
+        val tutorialSeen = localObj.optBoolean("tutorialSeen", false) || cloudObj.optBoolean("tutorialSeen", false)
+        merged.put("tutorialSeen", tutorialSeen)
+
+        val localRun = localObj.optString("endlessRunJson", "")
+        val cloudRun = cloudObj.optString("endlessRunJson", "")
+        when {
+            localRun.isBlank() && cloudRun.isBlank() -> merged.remove("endlessRunJson")
+            localRun.isNotBlank() && cloudRun.isBlank() -> {
+                merged.put("endlessRunJson", localRun)
+                contributed = true
+            }
+            localRun.isBlank() && cloudRun.isNotBlank() -> merged.put("endlessRunJson", cloudRun)
+            else -> {
+                val (localScore, localWave) = parseEndlessRunMetric(localRun)
+                val (cloudScore, cloudWave) = parseEndlessRunMetric(cloudRun)
+                val localIsBetter = localScore > cloudScore || (localScore == cloudScore && localWave > cloudWave)
+                if (localIsBetter) {
+                    merged.put("endlessRunJson", localRun)
+                    contributed = true
+                } else {
+                    merged.put("endlessRunJson", cloudRun)
+                }
+            }
+        }
+
+        return merged to contributed
+    }
+
+    internal fun mergeCustomThemesJsonArray(
+        localArr: JSONArray,
+        cloudArr: JSONArray
+    ): Pair<JSONArray, Boolean> {
+        val merged = JSONArray()
+        val seenIds = mutableSetOf<String>()
+        for (i in 0 until cloudArr.length()) {
+            val obj = cloudArr.optJSONObject(i) ?: continue
+            val id = obj.optString("id", "").trim()
+            if (id.isNotBlank() && seenIds.add(id)) {
+                merged.put(obj)
+            }
+        }
+        var contributed = false
+        for (i in 0 until localArr.length()) {
+            val obj = localArr.optJSONObject(i) ?: continue
+            val id = obj.optString("id", "").trim()
+            if (id.isNotBlank() && seenIds.add(id)) {
+                merged.put(obj)
+                contributed = true
+            }
+        }
+        return merged to contributed
+    }
+
+    private fun mergeCsvIntMaps(localCsv: String, cloudCsv: String): Pair<String, Boolean> {
+        val localMap = parseCsvIntMap(localCsv)
+        val cloudMap = parseCsvIntMap(cloudCsv)
+        val allKeys = (localMap.keys + cloudMap.keys).sorted()
+        var contributed = false
+        val merged = mutableMapOf<Int, Int>()
+        for (k in allKeys) {
+            val l = localMap[k] ?: 0
+            val c = cloudMap[k] ?: 0
+            if (l > c) contributed = true
+            merged[k] = max(l, c)
+        }
+        val serialized = merged.entries.sortedBy { it.key }.joinToString(";") { "${it.key}:${it.value}" }
+        return serialized to contributed
+    }
+
+    private fun parseCsvIntMap(raw: String): Map<Int, Int> {
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(";").mapNotNull { entry ->
+            val parts = entry.split(":")
+            if (parts.size == 2) {
+                val k = parts[0].toIntOrNull()
+                val v = parts[1].toIntOrNull()
+                if (k != null && v != null) k to v else null
+            } else null
+        }.toMap()
+    }
+
+    private fun parseEndlessRunMetric(rawJson: String): Pair<Int, Int> {
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            val score = obj.optInt("score", 0)
+            val wave = obj.optInt("endlessWave", obj.optInt("wave", 1))
+            score to wave
+        }.getOrDefault(0 to 1)
     }
 }

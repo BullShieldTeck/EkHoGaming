@@ -22,6 +22,13 @@ import re.ekho.gaming.core.audio.ShufflePlaylistController
 import re.ekho.gaming.core.audio.SoundEngine
 import re.ekho.gaming.core.audio.formatTrackTitle
 import re.ekho.gaming.core.hub.GameAssetPackManager
+import re.ekho.gaming.core.leaderboard.LeaderboardClient
+import re.ekho.gaming.core.leaderboard.LeaderboardLoadState
+import re.ekho.gaming.core.leaderboard.LeaderboardLocalCache
+import re.ekho.gaming.core.leaderboard.LeaderboardMode
+import re.ekho.gaming.core.leaderboard.LeaderboardValidator
+import re.ekho.gaming.core.leaderboard.LoginActionResult
+import re.ekho.gaming.core.leaderboard.PseudoActionResult
 import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.update.UpdateCheckUiState
 import re.ekho.gaming.core.update.UpdateChecker
@@ -152,5 +159,136 @@ class CoreUnitTest {
             MusicPackManager.deletePack(context, 15)
             GameAssetPackManager.deleteAssetPack(context, "demo_game")
         }
+    }
+
+    @Test
+    fun `leaderboard validator, hmac signing and json parsing behave properly`() {
+        assertFalse(LeaderboardValidator.isValidPseudo("ab"))
+        assertTrue(LeaderboardValidator.isValidPseudo("Élodie_974"))
+        assertEquals("EkHoAdmin", LeaderboardValidator.sanitizePseudo("=+-@EkHoAdmin<>!"))
+        assertEquals(16, LeaderboardValidator.sanitizePseudo("12345678901234567890").length)
+
+        assertEquals(
+            "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
+            LeaderboardClient.hmacSha256Hex("The quick brown fox jumps over the lazy dog", "key")
+        )
+
+        assertEquals("global", LeaderboardClient.GLOBAL_GAME_ID)
+        val boardJson = """
+            {
+              "ok": true,
+              "gameId": "global",
+              "mode": "campaign",
+              "totalPlayers": 12,
+              "entries": [
+                {
+                  "rank": 1,
+                  "pseudo": "EkHo",
+                  "primaryScore": 360,
+                  "secondaryScore": 450000,
+                  "badges": 28,
+                  "highestLevel": 120,
+                  "gamesCount": 2,
+                  "updatedAt": "2026-12-09T10:00:00Z",
+                  "isMe": true
+                }
+              ],
+              "myEntry": {
+                "rank": 1,
+                "pseudo": "EkHo",
+                "primaryScore": 360,
+                "secondaryScore": 450000,
+                "badges": 28,
+                "highestLevel": 120,
+                "updatedAt": "2026-12-09T10:00:00Z",
+                "isMe": true
+              }
+            }
+        """.trimIndent()
+        val loaded = LeaderboardClient.parseLeaderboardJson(
+            boardJson,
+            LeaderboardClient.GLOBAL_GAME_ID,
+            LeaderboardMode.CAMPAIGN
+        ) as LeaderboardLoadState.Loaded
+        assertEquals(12, loaded.data.totalPlayers)
+        assertEquals(1, loaded.data.entries.size)
+        assertEquals(2, loaded.data.entries[0].gamesCount)
+        assertEquals(1, loaded.data.myEntry?.gamesCount)
+        assertEquals("EkHo", loaded.data.myEntry?.pseudo)
+        assertTrue(loaded.data.entries[0].isMe)
+
+        val taken = LeaderboardClient.parsePseudoResponseJson(
+            """{"ok":false,"code":"PSEUDO_TAKEN","error":"Déjà pris"}""",
+            "EkHo"
+        )
+        assertTrue(taken is PseudoActionResult.PseudoTaken)
+        val success = LeaderboardClient.parsePseudoResponseJson(
+            """{"ok":true,"pseudo":"EkHo"}""",
+            "EkHo"
+        )
+        assertEquals(PseudoActionResult.Success("EkHo"), success)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        LeaderboardLocalCache.clearAll(context)
+        val fixedBoard = loaded.data.copy(fetchedAtMs = 123456789L)
+        LeaderboardLocalCache.save(context, fixedBoard)
+        val restored = LeaderboardLocalCache.load(context, LeaderboardClient.GLOBAL_GAME_ID, LeaderboardMode.CAMPAIGN)
+        assertNotNull(restored)
+        assertEquals(12, restored?.totalPlayers)
+        assertEquals(123456789L, restored?.fetchedAtMs)
+        assertEquals("EkHo", restored?.myEntry?.pseudo)
+        assertEquals(2, restored?.entries?.firstOrNull()?.gamesCount)
+        assertTrue(restored?.entries?.firstOrNull()?.isMe == true)
+        LeaderboardLocalCache.clearAll(context)
+        assertEquals(null, LeaderboardLocalCache.load(context, LeaderboardClient.GLOBAL_GAME_ID, LeaderboardMode.CAMPAIGN))
+    }
+
+    @Test
+    fun `password validation, sha256 proof and login response parsing work properly`() {
+        assertFalse(LeaderboardValidator.isValidPassword(""))
+        assertFalse(LeaderboardValidator.isValidPassword("12345"))
+        assertFalse(LeaderboardValidator.isValidPassword("      "))
+        assertFalse(LeaderboardValidator.isValidPassword("a".repeat(65)))
+        assertTrue(LeaderboardValidator.isValidPassword("secret1"))
+
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            LeaderboardClient.sha256Hex("abc")
+        )
+        val proof1 = LeaderboardClient.passwordProofHex("secret1")
+        val proof2 = LeaderboardClient.passwordProofHex("secret1")
+        assertEquals(64, proof1.length)
+        assertEquals(proof1, proof2)
+        assertNotEquals(LeaderboardClient.sha256Hex("secret1"), proof1)
+
+        val missingPw = LeaderboardClient.parsePseudoResponseJson(
+            """{"ok":false,"code":"PASSWORD_REQUIRED","error":"Mot de passe requis"}""",
+            "EkHo"
+        )
+        assertTrue(missingPw is PseudoActionResult.InvalidPassword)
+
+        val loginSuccess = LeaderboardClient.parseLoginResponseJson(
+            """{"ok":true,"playerId":"pid-12345678","pseudo":"EkHo","saveJson":"{\"schemaVersion\":1}"}"""
+        ) as LoginActionResult.Success
+        assertEquals("pid-12345678", loginSuccess.playerId)
+        assertEquals("EkHo", loginSuccess.pseudo)
+        assertEquals("""{"schemaVersion":1}""", loginSuccess.saveJson)
+
+        assertTrue(
+            LeaderboardClient.parseLoginResponseJson("""{"ok":false,"code":"WRONG_PASSWORD","error":"Incorrect"}""")
+                is LoginActionResult.WrongPassword
+        )
+        assertTrue(
+            LeaderboardClient.parseLoginResponseJson("""{"ok":false,"code":"ACCOUNT_NOT_FOUND","error":"Inconnu"}""")
+                is LoginActionResult.AccountNotFound
+        )
+        assertTrue(
+            LeaderboardClient.parseLoginResponseJson("""{"ok":false,"code":"ACCOUNT_BANNED","error":"Banni"}""")
+                is LoginActionResult.AccountBanned
+        )
+        assertTrue(
+            LeaderboardClient.parseLoginResponseJson("""{"ok":false,"code":"INVALID_PASSWORD","error":"Invalide"}""")
+                is LoginActionResult.InvalidInput
+        )
     }
 }

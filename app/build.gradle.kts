@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -15,10 +17,23 @@ android {
         applicationId = "re.ekho.gaming"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val leaderboardProps = Properties().apply {
+            val f = rootProject.file("leaderboard.local.properties")
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        val leaderboardUrl = (leaderboardProps.getProperty("LEADERBOARD_URL")
+            ?: System.getenv("LEADERBOARD_URL")
+            ?: "").trim().replace("\"", "\\\"")
+        val leaderboardSecret = (leaderboardProps.getProperty("LEADERBOARD_SECRET")
+            ?: System.getenv("LEADERBOARD_SECRET")
+            ?: "").trim().replace("\"", "\\\"")
+        buildConfigField("String", "LEADERBOARD_URL", "\"$leaderboardUrl\"")
+        buildConfigField("String", "LEADERBOARD_SECRET", "\"$leaderboardSecret\"")
     }
 
     androidResources {

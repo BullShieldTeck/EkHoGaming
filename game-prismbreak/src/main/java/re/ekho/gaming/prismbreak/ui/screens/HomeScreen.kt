@@ -92,6 +92,7 @@ fun HomeScreen(
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenLeaderboard: () -> Unit = {},
     onToggleMusic: () -> Unit = {},
     musicState: MusicPlaybackState = MusicPlaybackState(),
     onPreviousMusic: () -> Unit = {},
@@ -257,7 +258,50 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val goldTint = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold
+            Surface(
+                onClick = onOpenLeaderboard,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .testTag("home_leaderboard_button"),
+                shape = RoundedCornerShape(16.dp),
+                color = theme.surfaceCard,
+                border = BorderStroke(1.dp, goldTint.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = null,
+                            tint = goldTint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Classement en ligne",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = theme.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "Campagne & Infini",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.textSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
             Spacer(modifier = Modifier.weight(1f, fill = true))
 
             // Primary Campaign CTA
@@ -295,7 +339,7 @@ fun HomeScreen(
                 onClick = onPlayEndless,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
+                    .height(if (progress.hasSavedEndlessRun) 64.dp else 60.dp)
                     .testTag("endless_button"),
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.5.dp, theme.accentSecondary.copy(alpha = 0.85f)),
@@ -311,10 +355,24 @@ fun HomeScreen(
                     modifier = Modifier.size(26.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = stringResource(CoreR.string.action_play_endless),
-                    style = MaterialTheme.typography.titleLarge
-                )
+                if (progress.hasSavedEndlessRun) {
+                    Column {
+                        Text(
+                            text = "Reprendre Arcade Infini",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            text = "Vague ${progress.savedEndlessWave} • ${progress.savedEndlessScore} pts",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = theme.accentSecondary
+                        )
+                    }
+                } else {
+                    Text(
+                        text = stringResource(CoreR.string.action_play_endless),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.weight(1.1f, fill = true))

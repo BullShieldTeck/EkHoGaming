@@ -33,7 +33,9 @@ data class GameSummaryStats(
     val endlessHighScore: Int = 0,
     val unlockedBadges: Int = 0,
     val totalBadges: Int = 28,
-    val gamesPlayed: Int = 0
+    val gamesPlayed: Int = 0,
+    val campaignScoreSum: Int = 0,
+    val endlessBestWave: Int = 1
 ) {
     val hasSavedData: Boolean
         get() = totalStars > 0 || highestUnlockedLevel > 1 || endlessHighScore > 0 || gamesPlayed > 0 || unlockedBadges > 0
@@ -79,5 +81,6 @@ class HubGameBridge(
     val onCancelMusicPackDownload: () -> Unit,
     val onDeleteMusicPack: () -> Unit,
     val onCheckHubUpdates: () -> Unit,
+    val onOpenLeaderboard: (String) -> Unit = {},
     val onReturnToHub: () -> Unit
 )

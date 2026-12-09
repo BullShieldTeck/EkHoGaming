@@ -13,9 +13,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import re.ekho.gaming.BuildConfig
 import re.ekho.gaming.astrastack.data.AstraStackRepository
@@ -30,17 +33,27 @@ import re.ekho.gaming.core.data.CustomThemeStore
 import re.ekho.gaming.core.hub.GameSummaryStats
 import re.ekho.gaming.core.hub.HubGameBridge
 import re.ekho.gaming.core.hub.HubSharedAudioState
+import re.ekho.gaming.core.leaderboard.LeaderboardBoardData
+import re.ekho.gaming.core.leaderboard.LeaderboardClient
+import re.ekho.gaming.core.leaderboard.LeaderboardLoadState
+import re.ekho.gaming.core.leaderboard.LeaderboardLocalCache
+import re.ekho.gaming.core.leaderboard.LeaderboardMode
+import re.ekho.gaming.core.leaderboard.LeaderboardValidator
+import re.ekho.gaming.core.leaderboard.LoginActionResult
+import re.ekho.gaming.core.leaderboard.PseudoActionResult
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.core.update.UpdateCheckUiState
 import re.ekho.gaming.core.update.UpdateChecker
+import re.ekho.gaming.data.BackupMergeSummary
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.data.HubState
 import re.ekho.gaming.notifications.HubStreakReminderManager
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import java.util.UUID
 
 enum class HubScreen {
     SPLASH,
@@ -143,6 +156,44 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val _showStreakWelcomeDialog = MutableStateFlow(false)
     val showStreakWelcomeDialog: StateFlow<Boolean> = _showStreakWelcomeDialog.asStateFlow()
 
+    private val _showAccountOnboardingDialog = MutableStateFlow(false)
+    val showAccountOnboardingDialog: StateFlow<Boolean> = _showAccountOnboardingDialog.asStateFlow()
+
+    private val _showAuthSupportContact = MutableStateFlow(false)
+    val showAuthSupportContact: StateFlow<Boolean> = _showAuthSupportContact.asStateFlow()
+
+    private val _showLeaderboardOverlay = MutableStateFlow(false)
+    val showLeaderboardOverlay: StateFlow<Boolean> = _showLeaderboardOverlay.asStateFlow()
+
+    private val _leaderboardSelectedMode = MutableStateFlow(LeaderboardMode.CAMPAIGN)
+    val leaderboardSelectedMode: StateFlow<LeaderboardMode> = _leaderboardSelectedMode.asStateFlow()
+
+    private val _leaderboardLoadState = MutableStateFlow<LeaderboardLoadState>(LeaderboardLoadState.Idle)
+    val leaderboardLoadState: StateFlow<LeaderboardLoadState> = _leaderboardLoadState.asStateFlow()
+
+    private val _isSyncingLeaderboard = MutableStateFlow(false)
+    val isSyncingLeaderboard: StateFlow<Boolean> = _isSyncingLeaderboard.asStateFlow()
+
+    private val _isRefreshingLeaderboard = MutableStateFlow(false)
+    val isRefreshingLeaderboard: StateFlow<Boolean> = _isRefreshingLeaderboard.asStateFlow()
+
+    private val _leaderboardRefreshNotice = MutableStateFlow<String?>(null)
+    val leaderboardRefreshNotice: StateFlow<String?> = _leaderboardRefreshNotice.asStateFlow()
+
+    private val _isSavingPseudo = MutableStateFlow(false)
+    val isSavingPseudo: StateFlow<Boolean> = _isSavingPseudo.asStateFlow()
+
+    private val _pseudoError = MutableStateFlow<String?>(null)
+    val pseudoError: StateFlow<String?> = _pseudoError.asStateFlow()
+
+    private val leaderboardCache = mutableMapOf<Pair<String, LeaderboardMode>, LeaderboardBoardData>()
+    private val lastSyncedScores = mutableMapOf<Pair<String, LeaderboardMode>, String>()
+    private var leaderboardFetchJob: Job? = null
+    private var cloudSaveDebounceJob: Job? = null
+    private var lastCloudSaveHash: String? = null
+    private var isApplyingCloudRestore = false
+    private val cloudSaveMutex = Mutex()
+
     private var isForeground = true
     private var inActiveGame = false
     private var musicPackDownloadJob: Job? = null
@@ -174,6 +225,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         onCancelMusicPackDownload = { cancelMusicPackDownload() },
         onDeleteMusicPack = { deleteMusicPack() },
         onCheckHubUpdates = { checkForUpdates() },
+        onOpenLeaderboard = { gameId -> openLeaderboard(gameId) },
         onReturnToHub = { closeActiveGame() }
     )
 
@@ -209,14 +261,41 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        viewModelScope.launch {
+            combine(hubState, gameStats) { hub, stats -> hub to stats }
+                .collect { (hub, stats) ->
+                    if (isApplyingCloudRestore || !isConnectedAccount(hub)) {
+                        return@collect
+                    }
+                    syncAllGamesIfChanged(hub, stats)
+                }
+        }
+        viewModelScope.launch {
+            combine(
+                hubState,
+                astraRepository.progressFlow,
+                prismRepository.progressFlow,
+                customThemes
+            ) { hub, _, _, _ -> hub }
+                .collect { hub ->
+                    if (!isApplyingCloudRestore && isConnectedAccount(hub)) {
+                        scheduleCloudSaveSync(hub)
+                    }
+                }
+        }
         recordDailyActivity(triggerDialogIfNewDay = true)
     }
 
     fun onSplashFinished() {
         _hubScreen.value = HubScreen.HOME
-        val state = hubState.value
-        if (!state.reminderOnboardingSeen) {
-            _showReminderOnboardingDialog.value = true
+        viewModelScope.launch {
+            val state = hubRepository.hubStateFlow.first()
+            if (!state.reminderOnboardingSeen) {
+                _showReminderOnboardingDialog.value = true
+            } else if (!state.leaderboardOnboardingSeen && !state.leaderboardEnabled) {
+                _pseudoError.value = null
+                _showAccountOnboardingDialog.value = true
+            }
         }
     }
 
@@ -234,6 +313,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppBackgrounded() {
         isForeground = false
         musicEngine.pauseImmediately()
+        val state = hubState.value
+        if (isConnectedAccount(state)) {
+            viewModelScope.launch {
+                syncCloudSaveIfChanged(state, force = false)
+            }
+        }
     }
 
     fun navigateToHub(screen: HubScreen) {
@@ -263,6 +348,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             isInActiveGame = false,
             volume = state.musicVolume
         )
+        if (isConnectedAccount(state)) {
+            viewModelScope.launch {
+                syncCloudSaveIfChanged(state, force = false)
+            }
+        }
     }
 
     fun installGame(gameId: String) {
@@ -318,7 +408,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun recordDailyActivity(triggerDialogIfNewDay: Boolean = false) {
         viewModelScope.launch {
             val isNewDay = hubRepository.recordDailyActivity()
-            if (triggerDialogIfNewDay && isNewDay && hubState.value.reminderOnboardingSeen) {
+            val reminderSeen = hubRepository.hubStateFlow.first().reminderOnboardingSeen
+            if (triggerDialogIfNewDay && isNewDay && reminderSeen) {
                 _showStreakWelcomeDialog.value = true
             }
         }
@@ -328,7 +419,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         _showReminderOnboardingDialog.value = false
         viewModelScope.launch {
             hubRepository.setStreakReminderEnabled(true)
-            val state = hubState.value
+            val state = hubRepository.hubStateFlow.first()
             HubStreakReminderManager.syncPreferencesAndSchedule(
                 context = appContext,
                 enabled = true,
@@ -350,6 +441,22 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissStreakDialog() {
         _showStreakWelcomeDialog.value = false
+        viewModelScope.launch {
+            val state = hubRepository.hubStateFlow.first()
+            if (!state.leaderboardOnboardingSeen && !state.leaderboardEnabled) {
+                _pseudoError.value = null
+                _showAccountOnboardingDialog.value = true
+            }
+        }
+    }
+
+    fun chooseGuestOnboarding() {
+        _showAccountOnboardingDialog.value = false
+        _pseudoError.value = null
+        _showAuthSupportContact.value = false
+        viewModelScope.launch {
+            hubRepository.markLeaderboardOnboardingSeen()
+        }
     }
 
     private fun setInActiveGame(active: Boolean) {
@@ -553,8 +660,545 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         _statusBanner.value = null
     }
 
+    @Suppress("UNUSED_PARAMETER")
+    fun openLeaderboard(initialGameId: String? = null) {
+        _pseudoError.value = null
+        _showAuthSupportContact.value = false
+        _showLeaderboardOverlay.value = true
+        loadCurrentLeaderboard(forceRefresh = true)
+    }
+
+    fun closeLeaderboard() {
+        _showLeaderboardOverlay.value = false
+        _pseudoError.value = null
+        _showAuthSupportContact.value = false
+    }
+
+    fun selectLeaderboardMode(mode: LeaderboardMode) {
+        _leaderboardSelectedMode.value = mode
+        loadCurrentLeaderboard(forceRefresh = false)
+    }
+
+    fun clearPseudoError() {
+        _pseudoError.value = null
+        _showAuthSupportContact.value = false
+    }
+
+    fun refreshLeaderboard() {
+        viewModelScope.launch {
+            val hub = hubState.value
+            if (isConnectedAccount(hub)) {
+                _isSyncingLeaderboard.value = true
+                syncAllGamesIfChanged(hub, gameStats.value, force = true)
+                syncCloudSaveIfChanged(hub, force = false)
+                _isSyncingLeaderboard.value = false
+            }
+            loadCurrentLeaderboard(forceRefresh = true)
+        }
+    }
+
+    fun registerAccount(rawPseudo: String, rawPassword: String, onSuccess: () -> Unit = {}) {
+        val cleaned = LeaderboardValidator.sanitizePseudo(rawPseudo)
+        if (!validateAuthInputs(cleaned, rawPassword)) return
+        if (_isSavingPseudo.value) return
+
+        viewModelScope.launch {
+            _isSavingPseudo.value = true
+            _pseudoError.value = null
+            _showAuthSupportContact.value = false
+            val newPlayerId = UUID.randomUUID().toString()
+            val result = LeaderboardClient.registerAccount(
+                context = appContext,
+                baseUrl = BuildConfig.LEADERBOARD_URL,
+                secret = BuildConfig.LEADERBOARD_SECRET,
+                playerId = newPlayerId,
+                pseudo = cleaned,
+                rawPassword = rawPassword,
+                userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+            )
+            when (result) {
+                is PseudoActionResult.Success -> {
+                    hubRepository.saveLeaderboardProfile(
+                        enabled = true,
+                        pseudo = result.pseudo,
+                        playerId = newPlayerId
+                    )
+                    _showAccountOnboardingDialog.value = false
+                    lastSyncedScores.clear()
+                    lastCloudSaveHash = null
+                    leaderboardCache.clear()
+                    LeaderboardLocalCache.clearAll(appContext)
+                    val updatedHub = hubRepository.hubStateFlow.first()
+                    val freshStats = readFreshStats(updatedHub.bestStreakDays)
+                    syncAllGamesIfChanged(updatedHub, freshStats, force = true)
+                    syncCloudSaveIfChanged(updatedHub, force = true)
+                    _isSavingPseudo.value = false
+                    _statusBanner.value = "Compte « ${result.pseudo} » créé ! Classement & sauvegarde Cloud activés."
+                    onSuccess()
+                    if (_showLeaderboardOverlay.value) {
+                        loadCurrentLeaderboard(forceRefresh = true)
+                    }
+                }
+                is PseudoActionResult.PseudoTaken -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                is PseudoActionResult.InvalidPseudo -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                is PseudoActionResult.InvalidPassword -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                PseudoActionResult.NoInternet -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Connexion Internet requise pour créer un compte."
+                }
+                PseudoActionResult.NotConfigured -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Classement non configuré."
+                }
+                is PseudoActionResult.Error -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+            }
+        }
+    }
+
+    fun loginAccount(rawPseudo: String, rawPassword: String, onSuccess: () -> Unit = {}) {
+        val cleaned = LeaderboardValidator.sanitizePseudo(rawPseudo)
+        if (!validateAuthInputs(cleaned, rawPassword)) return
+        if (_isSavingPseudo.value) return
+
+        viewModelScope.launch {
+            _isSavingPseudo.value = true
+            _pseudoError.value = null
+            _showAuthSupportContact.value = false
+            val result = LeaderboardClient.loginAccount(
+                context = appContext,
+                baseUrl = BuildConfig.LEADERBOARD_URL,
+                secret = BuildConfig.LEADERBOARD_SECRET,
+                pseudo = cleaned,
+                rawPassword = rawPassword,
+                userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+            )
+            when (result) {
+                is LoginActionResult.Success -> {
+                    cloudSaveDebounceJob?.cancel()
+                    isApplyingCloudRestore = true
+                    var mergeSummary: BackupMergeSummary? = null
+                    try {
+                        if (result.saveJson.isNotBlank()) {
+                            val mergeResult = HubBackupManager.mergeCloudBackupJson(
+                                rawCloudJson = result.saveJson,
+                                hubRepository = hubRepository,
+                                astraRepository = astraRepository,
+                                prismRepository = prismRepository,
+                                customThemeStore = customThemeStore
+                            )
+                            mergeSummary = mergeResult.getOrNull()
+                        }
+                        hubRepository.saveLeaderboardProfile(
+                            enabled = true,
+                            pseudo = result.pseudo,
+                            playerId = result.playerId
+                        )
+                        hubRepository.markReminderOnboardingSeen()
+                        hubRepository.markLeaderboardOnboardingSeen()
+                    } finally {
+                        isApplyingCloudRestore = false
+                    }
+
+                    lastSyncedScores.clear()
+                    leaderboardCache.clear()
+                    LeaderboardLocalCache.clearAll(appContext)
+                    _showAccountOnboardingDialog.value = false
+
+                    val updatedHub = hubRepository.hubStateFlow.first()
+                    if (mergeSummary != null && !mergeSummary.mergedLocalProgress) {
+                        val restoredPayload = HubBackupManager.exportCloudBackupPayload(
+                            hubRepository = hubRepository,
+                            astraRepository = astraRepository,
+                            prismRepository = prismRepository,
+                            customThemeStore = customThemeStore
+                        )
+                        lastCloudSaveHash = restoredPayload.contentHash
+                    } else {
+                        lastCloudSaveHash = null
+                    }
+
+                    val freshStats = readFreshStats(updatedHub.bestStreakDays)
+                    syncAllGamesIfChanged(updatedHub, freshStats, force = true)
+                    if (mergeSummary == null || mergeSummary.mergedLocalProgress) {
+                        syncCloudSaveIfChanged(updatedHub, force = true)
+                    }
+
+                    _isSavingPseudo.value = false
+                    _statusBanner.value = when {
+                        mergeSummary != null && mergeSummary.mergedLocalProgress ->
+                            "Bon retour ${result.pseudo} ! Progression locale et Cloud fusionnées."
+                        mergeSummary != null ->
+                            "Bon retour ${result.pseudo} ! Progression restaurée (${mergeSummary.gamesRestored} jeux)."
+                        else ->
+                            "Connecté sous « ${result.pseudo} » ! Sauvegarde Cloud activée."
+                    }
+                    onSuccess()
+                    if (_showLeaderboardOverlay.value) {
+                        loadCurrentLeaderboard(forceRefresh = true)
+                    }
+                }
+                is LoginActionResult.AccountNotFound -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                    _showAuthSupportContact.value = true
+                }
+                is LoginActionResult.WrongPassword -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                    _showAuthSupportContact.value = true
+                }
+                is LoginActionResult.AccountBanned -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                    _showAuthSupportContact.value = true
+                }
+                is LoginActionResult.InvalidInput -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                LoginActionResult.NoInternet -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Connexion Internet requise pour se connecter."
+                }
+                LoginActionResult.NotConfigured -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Classement non configuré."
+                }
+                is LoginActionResult.Error -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+            }
+        }
+    }
+
+    fun renamePlayerPseudo(rawPseudo: String, onSuccess: () -> Unit = {}) {
+        val cleaned = LeaderboardValidator.sanitizePseudo(rawPseudo)
+        if (!LeaderboardValidator.isValidPseudo(cleaned)) {
+            _pseudoError.value = "Pseudo invalide (3 à 16 caractères : lettres, chiffres, espace, _, -, .)."
+            return
+        }
+        val hub = hubState.value
+        if (!hub.leaderboardEnabled || hub.playerId.isBlank()) {
+            _pseudoError.value = "Connectez-vous d'abord à un compte."
+            return
+        }
+        if (BuildConfig.LEADERBOARD_URL.isBlank() || BuildConfig.LEADERBOARD_SECRET.isBlank()) {
+            _pseudoError.value = "Serveur de classement non configuré dans cette version."
+            return
+        }
+        if (_isSavingPseudo.value) return
+
+        viewModelScope.launch {
+            _isSavingPseudo.value = true
+            _pseudoError.value = null
+            _showAuthSupportContact.value = false
+            val result = LeaderboardClient.renamePseudo(
+                context = appContext,
+                baseUrl = BuildConfig.LEADERBOARD_URL,
+                secret = BuildConfig.LEADERBOARD_SECRET,
+                playerId = hub.playerId,
+                pseudo = cleaned,
+                userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+            )
+            when (result) {
+                is PseudoActionResult.Success -> {
+                    hubRepository.saveLeaderboardProfile(
+                        enabled = true,
+                        pseudo = result.pseudo,
+                        playerId = hub.playerId
+                    )
+                    lastSyncedScores.clear()
+                    lastCloudSaveHash = null
+                    leaderboardCache.clear()
+                    LeaderboardLocalCache.clearAll(appContext)
+                    val updatedHub = hubRepository.hubStateFlow.first()
+                    val freshStats = readFreshStats(updatedHub.bestStreakDays)
+                    syncAllGamesIfChanged(updatedHub, freshStats, force = true)
+                    syncCloudSaveIfChanged(updatedHub, force = true)
+                    _isSavingPseudo.value = false
+                    _statusBanner.value = "Pseudo modifié en « ${result.pseudo} » !"
+                    onSuccess()
+                    if (_showLeaderboardOverlay.value) {
+                        loadCurrentLeaderboard(forceRefresh = true)
+                    }
+                }
+                is PseudoActionResult.PseudoTaken -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                is PseudoActionResult.InvalidPseudo -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                is PseudoActionResult.InvalidPassword -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                PseudoActionResult.NoInternet -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Connexion Internet requise pour modifier le pseudo."
+                }
+                PseudoActionResult.NotConfigured -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Classement non configuré."
+                }
+                is PseudoActionResult.Error -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+            }
+        }
+    }
+
+    private fun validateAuthInputs(cleanPseudo: String, rawPassword: String): Boolean {
+        if (!LeaderboardValidator.isValidPseudo(cleanPseudo)) {
+            _pseudoError.value = "Pseudo invalide (3 à 16 caractères : lettres, chiffres, espace, _, -, .)."
+            return false
+        }
+        if (!LeaderboardValidator.isValidPassword(rawPassword)) {
+            _pseudoError.value = "Le mot de passe doit contenir entre ${LeaderboardValidator.MIN_PASSWORD_LENGTH} et ${LeaderboardValidator.MAX_PASSWORD_LENGTH} caractères."
+            return false
+        }
+        if (BuildConfig.LEADERBOARD_URL.isBlank() || BuildConfig.LEADERBOARD_SECRET.isBlank()) {
+            _pseudoError.value = "Serveur de classement non configuré dans cette version."
+            return false
+        }
+        return true
+    }
+
+    private suspend fun readFreshStats(bestStreakDays: Int): Map<String, GameSummaryStats> {
+        val astra = astraRepository.progressFlow.first()
+        val prism = prismRepository.progressFlow.first()
+        return mapOf(
+            GameRegistry.GAME_ASTRASTACK to astra.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(bestStreakDays)
+        )
+    }
+
+    fun disableLeaderboard(deleteOnlineScores: Boolean, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val hub = hubState.value
+            cloudSaveDebounceJob?.cancel()
+            if (deleteOnlineScores && hub.playerId.isNotBlank() &&
+                BuildConfig.LEADERBOARD_URL.isNotBlank() && BuildConfig.LEADERBOARD_SECRET.isNotBlank()
+            ) {
+                _isSavingPseudo.value = true
+                val delResult = LeaderboardClient.deletePlayerData(
+                    context = appContext,
+                    baseUrl = BuildConfig.LEADERBOARD_URL,
+                    secret = BuildConfig.LEADERBOARD_SECRET,
+                    playerId = hub.playerId,
+                    userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+                )
+                _isSavingPseudo.value = false
+                if (delResult.isFailure) {
+                    _statusBanner.value = "Impossible de supprimer les données en ligne (vérifiez Internet)."
+                    return@launch
+                }
+                hubRepository.disableLeaderboardProfile(clearPlayerId = true)
+                _statusBanner.value = "Compte et sauvegarde Cloud supprimés. Mode 100% hors-ligne réactivé."
+            } else {
+                hubRepository.disableLeaderboardProfile(clearPlayerId = false)
+                _statusBanner.value = "Mode 100% hors-ligne réactivé."
+            }
+            lastSyncedScores.clear()
+            lastCloudSaveHash = null
+            leaderboardCache.clear()
+            LeaderboardLocalCache.clearAll(appContext)
+            onDone()
+            loadCurrentLeaderboard(forceRefresh = true)
+        }
+    }
+
+    private fun loadCurrentLeaderboard(forceRefresh: Boolean) {
+        val gameId = LeaderboardClient.GLOBAL_GAME_ID
+        val mode = _leaderboardSelectedMode.value
+        val cacheKey = gameId to mode
+        val cached = leaderboardCache[cacheKey]
+            ?: LeaderboardLocalCache.load(appContext, gameId, mode)?.also {
+                leaderboardCache[cacheKey] = it
+            }
+
+        _leaderboardRefreshNotice.value = null
+        if (cached != null) {
+            _leaderboardLoadState.value = LeaderboardLoadState.Loaded(cached)
+            if (!forceRefresh && (System.currentTimeMillis() - cached.fetchedAtMs) < 20_000L) {
+                _isRefreshingLeaderboard.value = false
+                return
+            }
+        } else {
+            _leaderboardLoadState.value = LeaderboardLoadState.Loading
+        }
+
+        leaderboardFetchJob?.cancel()
+        leaderboardFetchJob = viewModelScope.launch {
+            _isRefreshingLeaderboard.value = true
+            try {
+                val hub = hubState.value
+                val result = LeaderboardClient.fetchLeaderboard(
+                    context = appContext,
+                    baseUrl = BuildConfig.LEADERBOARD_URL,
+                    gameId = gameId,
+                    mode = mode,
+                    playerId = if (hub.leaderboardEnabled) hub.playerId else "",
+                    limit = 50,
+                    userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+                )
+                when (result) {
+                    is LeaderboardLoadState.Loaded -> {
+                        leaderboardCache[cacheKey] = result.data
+                        LeaderboardLocalCache.save(appContext, result.data)
+                        _leaderboardLoadState.value = result
+                        _leaderboardRefreshNotice.value = null
+                    }
+                    LeaderboardLoadState.NoInternet -> {
+                        if (cached != null) {
+                            _leaderboardLoadState.value = LeaderboardLoadState.Loaded(cached)
+                            _leaderboardRefreshNotice.value = "Hors-ligne • dernier classement enregistré"
+                        } else {
+                            _leaderboardLoadState.value = result
+                        }
+                    }
+                    is LeaderboardLoadState.Error -> {
+                        if (cached != null) {
+                            _leaderboardLoadState.value = LeaderboardLoadState.Loaded(cached)
+                            _leaderboardRefreshNotice.value = "Actualisation impossible • dernier classement affiché"
+                        } else {
+                            _leaderboardLoadState.value = result
+                        }
+                    }
+                    LeaderboardLoadState.NotConfigured,
+                    LeaderboardLoadState.Idle,
+                    LeaderboardLoadState.Loading -> {
+                        _leaderboardLoadState.value = result
+                    }
+                }
+            } finally {
+                _isRefreshingLeaderboard.value = false
+            }
+        }
+    }
+
+    private suspend fun syncAllGamesIfChanged(
+        hub: HubState,
+        statsMap: Map<String, GameSummaryStats>,
+        force: Boolean = false
+    ) {
+        if (BuildConfig.LEADERBOARD_URL.isBlank() || BuildConfig.LEADERBOARD_SECRET.isBlank()) return
+        val ua = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+        for (game in GameRegistry.allGames) {
+            val s = statsMap[game.id] ?: continue
+
+            if (s.totalStars > 0 || s.campaignScoreSum > 0) {
+                val key = game.id to LeaderboardMode.CAMPAIGN
+                val sig = "${hub.playerPseudo}:${s.totalStars}:${s.campaignScoreSum}:${s.unlockedBadges}:${s.highestUnlockedLevel}"
+                if (force || lastSyncedScores[key] != sig) {
+                    val res = LeaderboardClient.submitScore(
+                        context = appContext,
+                        baseUrl = BuildConfig.LEADERBOARD_URL,
+                        secret = BuildConfig.LEADERBOARD_SECRET,
+                        playerId = hub.playerId,
+                        pseudo = hub.playerPseudo,
+                        gameId = game.id,
+                        mode = LeaderboardMode.CAMPAIGN,
+                        primaryScore = s.totalStars,
+                        secondaryScore = s.campaignScoreSum,
+                        badges = s.unlockedBadges,
+                        highestLevel = s.highestUnlockedLevel,
+                        appVersion = BuildConfig.VERSION_NAME,
+                        userAgent = ua
+                    )
+                    if (res.isSuccess) {
+                        lastSyncedScores[key] = sig
+                    }
+                }
+            }
+
+            if (s.endlessHighScore > 0) {
+                val key = game.id to LeaderboardMode.ENDLESS
+                val sig = "${hub.playerPseudo}:${s.endlessHighScore}:${s.endlessBestWave}:${s.unlockedBadges}"
+                if (force || lastSyncedScores[key] != sig) {
+                    val res = LeaderboardClient.submitScore(
+                        context = appContext,
+                        baseUrl = BuildConfig.LEADERBOARD_URL,
+                        secret = BuildConfig.LEADERBOARD_SECRET,
+                        playerId = hub.playerId,
+                        pseudo = hub.playerPseudo,
+                        gameId = game.id,
+                        mode = LeaderboardMode.ENDLESS,
+                        primaryScore = s.endlessHighScore,
+                        secondaryScore = s.endlessBestWave,
+                        badges = s.unlockedBadges,
+                        highestLevel = s.highestUnlockedLevel,
+                        appVersion = BuildConfig.VERSION_NAME,
+                        userAgent = ua
+                    )
+                    if (res.isSuccess) {
+                        lastSyncedScores[key] = sig
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isConnectedAccount(hub: HubState): Boolean =
+        hub.leaderboardEnabled &&
+            hub.playerPseudo.isNotBlank() &&
+            hub.playerId.isNotBlank() &&
+            BuildConfig.LEADERBOARD_URL.isNotBlank() &&
+            BuildConfig.LEADERBOARD_SECRET.isNotBlank()
+
+    private fun scheduleCloudSaveSync(hub: HubState) {
+        cloudSaveDebounceJob?.cancel()
+        cloudSaveDebounceJob = viewModelScope.launch {
+            delay(3_000L)
+            syncCloudSaveIfChanged(hub, force = false)
+        }
+    }
+
+    private suspend fun syncCloudSaveIfChanged(hub: HubState, force: Boolean) {
+        if (!isConnectedAccount(hub) || isApplyingCloudRestore) return
+        cloudSaveMutex.withLock {
+            val freshHub = hubRepository.hubStateFlow.first()
+            if (!isConnectedAccount(freshHub) || isApplyingCloudRestore) return
+            val payload = HubBackupManager.exportCloudBackupPayload(
+                hubRepository = hubRepository,
+                astraRepository = astraRepository,
+                prismRepository = prismRepository,
+                customThemeStore = customThemeStore
+            )
+            if (!force && lastCloudSaveHash == payload.contentHash) return
+            val res = LeaderboardClient.uploadCloudSave(
+                context = appContext,
+                baseUrl = BuildConfig.LEADERBOARD_URL,
+                secret = BuildConfig.LEADERBOARD_SECRET,
+                playerId = freshHub.playerId,
+                pseudo = freshHub.playerPseudo,
+                saveJson = payload.compactJson,
+                userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+            )
+            if (res.isSuccess) {
+                lastCloudSaveHash = payload.contentHash
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        cloudSaveDebounceJob?.cancel()
         musicPackDownloadJob?.cancel()
         musicEngine.release()
     }
