@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -583,5 +584,62 @@ class HubUnitTest {
         assertEquals(12_400, summary.endlessHighScore)
         assertEquals(6, summary.endlessBestWave)
         assertTrue(summary.unlockedBadges >= 2)
+    }
+
+    @Test
+    fun allRegisteredGamesSatisfyHubIntegrationContract() = runTest {
+        val games = GameRegistry.allGames
+        assertTrue(games.isNotEmpty())
+
+        val slugRegex = Regex("^[a-z0-9_-]{2,32}$")
+        val ids = mutableSetOf<String>()
+        val covers = mutableSetOf<Int>()
+        var newBadgeCount = 0
+
+        for (game in games) {
+            assertTrue("ID invalide pour Apps Script : ${game.id}", slugRegex.matches(game.id))
+            assertTrue("ID dupliqué : ${game.id}", ids.add(game.id))
+            assertTrue("Titre manquant pour ${game.id}", game.title.isNotBlank())
+            assertTrue("Tagline manquante pour ${game.id}", game.tagline.isNotBlank())
+            assertTrue("Catégorie manquante pour ${game.id}", game.category.isNotBlank())
+            assertEquals("Le contrat Campagne exige 120 niveaux pour ${game.id}", 120, game.levelCount)
+            assertEquals("Le contrat Étoiles exige 360★ pour ${game.id}", 360, game.maxStars)
+            assertEquals("Le contrat Badges exige 28 badges pour ${game.id}", 28, game.badgeCount)
+            assertTrue("${game.id} absent de defaultInstalledIds", game.id in GameRegistry.defaultInstalledIds)
+            assertEquals(game, GameRegistry.byId(game.id))
+
+            val coverRes = GameRegistry.coverDrawableRes(game.id)
+            assertTrue("Cover manquante pour ${game.id}", coverRes != 0)
+            assertTrue("Cover partagée par erreur pour ${game.id}", covers.add(coverRes))
+
+            if (game.isNew) newBadgeCount++
+        }
+
+        assertTrue("Au maximum 1 jeu doit porter le badge NOUVEAU (trouvé : $newBadgeCount)", newBadgeCount <= 1)
+
+        val backupJson = HubBackupManager.exportFullBackupJson(
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
+            customThemeStore = customThemeStore,
+            pretty = false
+        )
+        val gamesBlock = JSONObject(backupJson).getJSONObject("games")
+        for (game in games) {
+            assertTrue("${game.id} doit être exporté dans HubBackupManager", gamesBlock.has(game.id))
+        }
+
+        val restoreSummary = HubBackupManager.importFullBackupJson(
+            rawJson = backupJson,
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
+            customThemeStore = customThemeStore
+        ).getOrThrow()
+        assertEquals(games.size, restoreSummary.gamesRestored)
     }
 }

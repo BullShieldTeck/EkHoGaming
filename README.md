@@ -76,6 +76,14 @@ EkHoGaming/
 
 ---
 
+## Développement & Ajout d'un nouveau jeu
+
+Pour garantir une intégration **100 % unifiée** (interface, menus, grille fixe, thèmes, classement mondial, sauvegarde Cloud et tests), suivez impérativement :
+- Le guide complet : [**`docs/ADD_NEW_GAME.md`**](docs/ADD_NEW_GAME.md)
+- Le skill agent & règles projet : [`.agents/skills/ekho-add-game/SKILL.md`](.agents/skills/ekho-add-game/SKILL.md) et [`AGENTS.md`](AGENTS.md)
+
+---
+
 ## Crédits & Contact
 
 - Créé par **EkHo** — [ekho.re](https://ekho.re)
