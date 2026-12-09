@@ -29,6 +29,7 @@ private val Context.hubDataStore: DataStore<Preferences> by preferencesDataStore
 data class HubState(
     val installedGameIds: Set<String> = GameRegistry.defaultInstalledIds,
     val hiddenGameIds: Set<String> = emptySet(),
+    val gameOrder: List<String> = emptyList(),
     val selectedThemeId: String = HubRepository.THEME_AUTO,
     val soundEnabled: Boolean = true,
     val musicEnabled: Boolean = true,
@@ -69,6 +70,7 @@ class HubRepository(private val context: Context) {
     private object Keys {
         val INSTALLED_GAMES_CSV = stringPreferencesKey("installed_games_csv")
         val HIDDEN_GAMES_CSV = stringPreferencesKey("hidden_games_csv")
+        val GAME_ORDER_CSV = stringPreferencesKey("game_order_csv")
         val SELECTED_THEME = stringPreferencesKey("hub_selected_theme")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val MUSIC_ENABLED = booleanPreferencesKey("music_enabled")
@@ -99,6 +101,9 @@ class HubRepository(private val context: Context) {
             parseCsvSet(rawInstalled)
         }
         val hiddenIds = parseCsvSet(prefs[Keys.HIDDEN_GAMES_CSV])
+        val gameOrder = parseOrderedCsvList(prefs[Keys.GAME_ORDER_CSV])
+            .filter { GameRegistry.byId(it) != null }
+            .distinct()
         val packOverride = prefs[Keys.SOUND_PACK_OVERRIDE]?.takeIf { it.isNotBlank() }?.let { raw ->
             runCatching { SoundTimbre.valueOf(raw) }.getOrNull()
         }
@@ -106,6 +111,7 @@ class HubRepository(private val context: Context) {
         HubState(
             installedGameIds = installedIds,
             hiddenGameIds = hiddenIds,
+            gameOrder = gameOrder,
             selectedThemeId = sanitizeHubThemeId(prefs[Keys.SELECTED_THEME]),
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
             musicEnabled = prefs[Keys.MUSIC_ENABLED] ?: true,
@@ -157,6 +163,15 @@ class HubRepository(private val context: Context) {
             val hidden = parseCsvSet(prefs[Keys.HIDDEN_GAMES_CSV]).toMutableSet()
             hidden.add(gameId)
             prefs[Keys.HIDDEN_GAMES_CSV] = serializeCsvSet(hidden)
+        }
+    }
+
+    suspend fun setGameOrder(orderedIds: List<String>) {
+        val validExplicit = orderedIds.filter { GameRegistry.byId(it) != null }.distinct()
+        val remaining = GameRegistry.allGames.map { it.id }.filter { it !in validExplicit }
+        val mergedOrder = validExplicit + remaining
+        context.hubDataStore.edit { prefs ->
+            prefs[Keys.GAME_ORDER_CSV] = mergedOrder.joinToString(",")
         }
     }
 
@@ -296,6 +311,7 @@ class HubRepository(private val context: Context) {
         return JSONObject().apply {
             put("installedGameIds", JSONArray(s.installedGameIds.sorted()))
             put("hiddenGameIds", JSONArray(s.hiddenGameIds.sorted()))
+            put("gameOrder", JSONArray(s.gameOrder))
             put("selectedThemeId", s.selectedThemeId)
             put("soundEnabled", s.soundEnabled)
             put("musicEnabled", s.musicEnabled)
@@ -344,6 +360,17 @@ class HubRepository(private val context: Context) {
             }
         }
 
+        val importedOrder = mutableListOf<String>()
+        val orderArr = obj.optJSONArray("gameOrder")
+        if (orderArr != null) {
+            for (i in 0 until orderArr.length()) {
+                val id = orderArr.optString(i).trim()
+                if (id.isNotBlank() && GameRegistry.byId(id) != null && id !in importedOrder) {
+                    importedOrder.add(id)
+                }
+            }
+        }
+
         val packOverride = obj.optString("soundPackOverride", "").takeIf { it.isNotBlank() }?.let {
             runCatching { SoundTimbre.valueOf(it) }.getOrNull()
         }
@@ -352,6 +379,10 @@ class HubRepository(private val context: Context) {
             prefs.clear()
             prefs[Keys.INSTALLED_GAMES_CSV] = serializeCsvSet(installed)
             prefs[Keys.HIDDEN_GAMES_CSV] = serializeCsvSet(hidden)
+            if (importedOrder.isNotEmpty()) {
+                val remaining = GameRegistry.allGames.map { it.id }.filter { it !in importedOrder }
+                prefs[Keys.GAME_ORDER_CSV] = (importedOrder + remaining).joinToString(",")
+            }
             prefs[Keys.SELECTED_THEME] = sanitizeHubThemeId(
                 obj.optString("selectedThemeId", THEME_AUTO)
             )
@@ -398,6 +429,11 @@ class HubRepository(private val context: Context) {
     private fun parseCsvSet(raw: String?): Set<String> {
         if (raw.isNullOrBlank()) return emptySet()
         return raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+    }
+
+    private fun parseOrderedCsvList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(",").map { it.trim() }.filter { it.isNotBlank() }
     }
 
     private fun serializeCsvSet(ids: Set<String>): String =

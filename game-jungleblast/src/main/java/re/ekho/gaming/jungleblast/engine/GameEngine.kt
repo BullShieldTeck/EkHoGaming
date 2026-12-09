@@ -1,0 +1,854 @@
+package re.ekho.gaming.jungleblast.engine
+
+import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
+import re.ekho.gaming.core.ui.theme.GameTheme
+import re.ekho.gaming.core.ui.theme.GameThemes
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.random.Random
+
+class GameEngine(
+    private val onSoundEvent: (GameSoundEvent) -> Unit = {},
+    private val onHapticLight: () -> Unit = {},
+    private val onHapticMedium: () -> Unit = {},
+    private val onHapticHeavy: () -> Unit = {},
+    private val onLevelVictory: (
+        levelNumber: Int,
+        starsEarned: Int,
+        score: Int,
+        blocksPlaced: Int,
+        linesCleared: Int,
+        gemsCollected: Int,
+        maxCombo: Int,
+        perfectClears: Int,
+        isBoss: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    private val onEndlessGameOver: (
+        score: Int,
+        wave: Int,
+        blocksPlaced: Int,
+        linesCleared: Int,
+        gemsCollected: Int,
+        maxCombo: Int,
+        perfectClears: Int
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
+) {
+    private val rnd = Random(System.currentTimeMillis())
+    private var theme: GameTheme = GameThemes.JungleCanopy
+
+    private val grid = Array(BOARD_SIZE) { Array(BOARD_SIZE) { BoardCellState() } }
+    private val tray = MutableList<TrayPieceState?>(3) { null }
+
+    private var currentLevelMeta: LevelMetadata = LevelCatalog.forLevel(1)
+    private var isEndlessMode = false
+    private var endlessWave = 1
+    private var endlessWaveLines = 0
+    private var bestScore = 0
+    private var score = 0
+    private var comboStreak = 0
+    private var maxComboRun = 0
+    private var placementsWithoutClear = 0
+    private var blocksPlacedRun = 0
+    private var linesClearedRun = 0
+    private var gemsCollectedRun = 0
+    private var perfectClearsRun = 0
+    private var bossHp = 0
+    private var bossMaxHp = 0
+    private var shuffleCharges = 2
+    private var bombCharges = 1
+    private var starsEarned = 0
+    private var status = GameStatus.READY
+
+    // Incremental counters flushed to DataStore
+    private var deltaBlocksPlaced = 0
+    private var deltaLinesCleared = 0
+    private var deltaGemsCollected = 0
+    private var deltaPerfectClears = 0
+    private var deltaBossesDefeated = 0
+
+    private var pieceUidSeq = 1
+    private var shakeIntensity = 0f
+
+    private data class MutableParticle(
+        var x: Float,
+        var y: Float,
+        val vx: Float,
+        val vy: Float,
+        val radius: Float,
+        val color: Color,
+        var life: Float,
+        val maxLife: Float
+    )
+
+    private data class MutableShockwave(
+        val x: Float,
+        val y: Float,
+        var radius: Float,
+        val maxRadius: Float,
+        val color: Color,
+        var life: Float,
+        val maxLife: Float
+    )
+
+    private data class MutablePopup(
+        val x: Float,
+        var y: Float,
+        val text: String,
+        val color: Color,
+        var life: Float,
+        val maxLife: Float
+    )
+
+    private val particles = mutableListOf<MutableParticle>()
+    private val shockwaves = mutableListOf<MutableShockwave>()
+    private val popups = mutableListOf<MutablePopup>()
+
+    fun updateTheme(newTheme: GameTheme) {
+        theme = newTheme
+    }
+
+    fun startCampaignLevel(levelNumber: Int, bestLevelScore: Int = 0) {
+        isEndlessMode = false
+        endlessWave = 1
+        endlessWaveLines = 0
+        bestScore = bestLevelScore
+        resetCounters()
+        loadBoardForMeta(LevelCatalog.forLevel(levelNumber), preserveGrid = false)
+        dealFreshTray()
+        status = GameStatus.PLAYING
+    }
+
+    fun startEndlessRun(bestEndlessScore: Int = 0) {
+        isEndlessMode = true
+        endlessWave = 1
+        endlessWaveLines = 0
+        bestScore = bestEndlessScore
+        resetCounters()
+        loadBoardForMeta(LevelCatalog.endlessWaveLevel(1), preserveGrid = false)
+        dealFreshTray()
+        status = GameStatus.PLAYING
+    }
+
+    private fun resetCounters() {
+        score = 0
+        comboStreak = 0
+        maxComboRun = 0
+        placementsWithoutClear = 0
+        blocksPlacedRun = 0
+        linesClearedRun = 0
+        gemsCollectedRun = 0
+        perfectClearsRun = 0
+        starsEarned = 0
+        shakeIntensity = 0f
+        particles.clear()
+        shockwaves.clear()
+        popups.clear()
+    }
+
+    private fun loadBoardForMeta(meta: LevelMetadata, preserveGrid: Boolean) {
+        currentLevelMeta = meta
+        bossMaxHp = if (meta.isBoss) meta.bossHp else 0
+        bossHp = bossMaxHp
+        if (!preserveGrid) {
+            shuffleCharges = meta.startShuffleCharges
+            bombCharges = meta.startBombCharges
+            for (r in 0 until BOARD_SIZE) {
+                for (c in 0 until BOARD_SIZE) {
+                    grid[r][c] = BoardCellState()
+                }
+            }
+            if (isEndlessMode) {
+                // Endless wave 1 starts clean with 3 scattered emerald gems for Block Blast feel
+                val starterGems = listOf(1 to 2, 6 to 2, 3 to 5)
+                starterGems.forEachIndexed { idx, (c, r) ->
+                    grid[r][c] = BoardCellState(CellKind.GEM_BLOCK, colorIndex = idx % 5)
+                }
+            } else {
+                val template = LevelCatalog.boardTemplates[
+                    meta.templateIndex.coerceIn(0, LevelCatalog.boardTemplates.lastIndex)
+                ]
+                for (r in 0 until BOARD_SIZE) {
+                    val rowStr = template[r]
+                    for (c in 0 until BOARD_SIZE) {
+                        grid[r][c] = when (rowStr[c]) {
+                            'V' -> BoardCellState(CellKind.VINE_BLOCK, colorIndex = (r + c) % 5)
+                            'G' -> BoardCellState(CellKind.GEM_BLOCK, colorIndex = 1)
+                            'B' -> BoardCellState(CellKind.RELIC_BOMB, colorIndex = 3)
+                            else -> BoardCellState()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun pause() {
+        if (status == GameStatus.PLAYING) status = GameStatus.PAUSED
+    }
+
+    fun resume() {
+        if (status == GameStatus.PAUSED) status = GameStatus.PLAYING
+    }
+
+    fun markCampaignComplete() {
+        status = GameStatus.CAMPAIGN_COMPLETE
+    }
+
+    fun stepVisuals(rawDt: Float) {
+        val dt = rawDt.coerceIn(0.001f, 0.05f)
+        if (shakeIntensity > 0f) shakeIntensity = (shakeIntensity - dt * 2.8f).coerceAtLeast(0f)
+
+        val pIt = particles.iterator()
+        while (pIt.hasNext()) {
+            val p = pIt.next()
+            p.life -= dt
+            if (p.life <= 0f) pIt.remove() else {
+                p.x += p.vx * dt
+                p.y += p.vy * dt
+            }
+        }
+        val sIt = shockwaves.iterator()
+        while (sIt.hasNext()) {
+            val s = sIt.next()
+            s.life -= dt
+            if (s.life <= 0f) sIt.remove() else {
+                s.radius = s.maxRadius * (1f - s.life / s.maxLife)
+            }
+        }
+        val popIt = popups.iterator()
+        while (popIt.hasNext()) {
+            val pop = popIt.next()
+            pop.life -= dt
+            if (pop.life <= 0f) popIt.remove() else pop.y -= dt * 0.7f
+        }
+    }
+
+    fun canPlacePiece(slotIndex: Int, anchorCol: Int, anchorRow: Int): Boolean {
+        val piece = tray.getOrNull(slotIndex) ?: return false
+        if (piece.placed) return false
+        return canPlaceCells(piece.cells, anchorCol, anchorRow)
+    }
+
+    private fun canPlaceCells(cells: List<Pair<Int, Int>>, anchorCol: Int, anchorRow: Int): Boolean {
+        for ((dc, dr) in cells) {
+            val c = anchorCol + dc
+            val r = anchorRow + dr
+            if (c !in 0 until BOARD_SIZE || r !in 0 until BOARD_SIZE) return false
+            if (grid[r][c].isFilled) return false
+        }
+        return true
+    }
+
+    fun canShapeFitAnywhere(cells: List<Pair<Int, Int>>): Boolean {
+        for (r in 0 until BOARD_SIZE) {
+            for (c in 0 until BOARD_SIZE) {
+                if (canPlaceCells(cells, c, r)) return true
+            }
+        }
+        return false
+    }
+
+    fun hasAnyValidTrayPlacement(): Boolean =
+        tray.any { it != null && !it.placed && canShapeFitAnywhere(it.cells) }
+
+    fun previewClearLines(slotIndex: Int, anchorCol: Int, anchorRow: Int): Pair<Set<Int>, Set<Int>> {
+        val piece = tray.getOrNull(slotIndex) ?: return emptySet<Int>() to emptySet()
+        if (piece.placed || !canPlaceCells(piece.cells, anchorCol, anchorRow)) {
+            return emptySet<Int>() to emptySet()
+        }
+        val placedSet = piece.cells.map { (dc, dr) -> (anchorCol + dc) to (anchorRow + dr) }.toSet()
+
+        val fullRows = mutableSetOf<Int>()
+        for (r in 0 until BOARD_SIZE) {
+            var allFilled = true
+            for (c in 0 until BOARD_SIZE) {
+                if (!grid[r][c].isFilled && (c to r) !in placedSet) {
+                    allFilled = false
+                    break
+                }
+            }
+            if (allFilled) fullRows.add(r)
+        }
+
+        val fullCols = mutableSetOf<Int>()
+        for (c in 0 until BOARD_SIZE) {
+            var allFilled = true
+            for (r in 0 until BOARD_SIZE) {
+                if (!grid[r][c].isFilled && (c to r) !in placedSet) {
+                    allFilled = false
+                    break
+                }
+            }
+            if (allFilled) fullCols.add(c)
+        }
+        return fullRows to fullCols
+    }
+
+    fun placePiece(slotIndex: Int, anchorCol: Int, anchorRow: Int): Boolean {
+        if (status != GameStatus.PLAYING) return false
+        val piece = tray.getOrNull(slotIndex) ?: return false
+        if (piece.placed || !canPlaceCells(piece.cells, anchorCol, anchorRow)) return false
+
+        piece.cells.forEach { (dc, dr) ->
+            val c = anchorCol + dc
+            val r = anchorRow + dr
+            grid[r][c] = BoardCellState(CellKind.BLOCK, colorIndex = piece.colorIndex)
+        }
+        tray[slotIndex] = piece.copy(placed = true)
+        blocksPlacedRun++
+        deltaBlocksPlaced++
+        score += piece.cells.size * 12
+
+        val color = colorForIndex(piece.colorIndex)
+        val centerCx = anchorCol + piece.width * 0.5f
+        val centerCy = anchorRow + piece.height * 0.5f
+        spawnParticles(centerCx, centerCy, color, count = 6)
+        onSoundEvent(GameSoundEvent.BlockPlaced)
+        onHapticLight()
+
+        val linesCleared = resolveBoardClears(centerCx, centerCy)
+        if (linesCleared == 0) {
+            placementsWithoutClear++
+            if (placementsWithoutClear >= 2) {
+                comboStreak = 0
+            }
+            // Gentle boss counter-pressure if 3 placements passed without clearing a line
+            if (currentLevelMeta.isBoss && bossHp > 0 && placementsWithoutClear >= 3) {
+                placementsWithoutClear = 0
+                dropBossVineBlock()
+            }
+        } else {
+            placementsWithoutClear = 0
+        }
+
+        if (isEndlessMode && score > bestScore) bestScore = score
+
+        // Refill tray when all 3 pieces are placed
+        if (tray.all { it == null || it.placed }) {
+            dealFreshTray()
+        }
+
+        checkVictoryOrAdvanceWave()
+        if (status == GameStatus.PLAYING && !hasAnyValidTrayPlacement() && shuffleCharges == 0 && bombCharges == 0) {
+            triggerGameOver()
+        }
+        return true
+    }
+
+    fun useShuffle(): Boolean {
+        if (status != GameStatus.PLAYING || shuffleCharges <= 0) return false
+        shuffleCharges--
+        dealFreshTray()
+        onSoundEvent(GameSoundEvent.ShuffleUsed)
+        onHapticMedium()
+        addPopup(4f, 4f, "NOUVEAUX BLOCS!", theme.accentPrimary)
+        return true
+    }
+
+    fun useCocoBomb(centerCol: Int, centerRow: Int): Boolean {
+        if (status != GameStatus.PLAYING || bombCharges <= 0) return false
+        if (centerCol !in 0 until BOARD_SIZE || centerRow !in 0 until BOARD_SIZE) return false
+        bombCharges--
+
+        var clearedCount = 0
+        var gemsFound = 0
+        for (r in (centerRow - 1).coerceAtLeast(0)..(centerRow + 1).coerceAtMost(BOARD_SIZE - 1)) {
+            for (c in (centerCol - 1).coerceAtLeast(0)..(centerCol + 1).coerceAtMost(BOARD_SIZE - 1)) {
+                val cell = grid[r][c]
+                if (cell.isFilled) {
+                    clearedCount++
+                    if (cell.kind == CellKind.GEM_BLOCK) {
+                        gemsFound++
+                    }
+                    grid[r][c] = BoardCellState()
+                }
+            }
+        }
+        gemsCollectedRun += gemsFound
+        deltaGemsCollected += gemsFound
+        score += 150 + clearedCount * 20 + gemsFound * 80
+        if (isEndlessMode && score > bestScore) bestScore = score
+
+        shakeIntensity = 0.85f
+        onSoundEvent(GameSoundEvent.BombBlast)
+        onHapticHeavy()
+        addShockwave(centerCol + 0.5f, centerRow + 0.5f, 3.4f, theme.accentSecondary)
+        spawnParticles(centerCol + 0.5f, centerRow + 0.5f, theme.accentSecondary, count = 18)
+        addPopup(centerCol + 0.5f, centerRow + 0.5f, "BOMBE COCO!", theme.accentSecondary)
+
+        if (currentLevelMeta.isBoss && bossHp > 0) {
+            damageBoss(amount = 1, cx = centerCol + 0.5f, cy = centerRow + 0.5f)
+        }
+
+        checkVictoryOrAdvanceWave()
+        if (status == GameStatus.PLAYING && !hasAnyValidTrayPlacement() && shuffleCharges == 0 && bombCharges == 0) {
+            triggerGameOver()
+        }
+        return true
+    }
+
+    fun triggerManualEndIfLocked(): Boolean {
+        if (status != GameStatus.PLAYING) return false
+        if (hasAnyValidTrayPlacement()) return false
+        triggerGameOver()
+        return true
+    }
+
+    private fun resolveBoardClears(popupX: Float, popupY: Float): Int {
+        val fullRows = mutableListOf<Int>()
+        for (r in 0 until BOARD_SIZE) {
+            if ((0 until BOARD_SIZE).all { c -> grid[r][c].isFilled }) fullRows.add(r)
+        }
+        val fullCols = mutableListOf<Int>()
+        for (c in 0 until BOARD_SIZE) {
+            if ((0 until BOARD_SIZE).all { r -> grid[r][c].isFilled }) fullCols.add(c)
+        }
+        val totalLines = fullRows.size + fullCols.size
+        if (totalLines == 0) return 0
+
+        val toClear = LinkedHashSet<Pair<Int, Int>>()
+        fullRows.forEach { r -> for (c in 0 until BOARD_SIZE) toClear.add(c to r) }
+        fullCols.forEach { c -> for (r in 0 until BOARD_SIZE) toClear.add(c to r) }
+
+        // Expand any relic bombs caught in the line clear
+        val queue = ArrayDeque(toClear.toList())
+        while (queue.isNotEmpty()) {
+            val (cc, cr) = queue.removeFirst()
+            if (grid[cr][cc].kind == CellKind.RELIC_BOMB) {
+                for (nr in (cr - 1).coerceAtLeast(0)..(cr + 1).coerceAtMost(BOARD_SIZE - 1)) {
+                    for (nc in (cc - 1).coerceAtLeast(0)..(cc + 1).coerceAtMost(BOARD_SIZE - 1)) {
+                        if (toClear.add(nc to nr) && grid[nr][nc].kind == CellKind.RELIC_BOMB) {
+                            queue.add(nc to nr)
+                        }
+                    }
+                }
+            }
+        }
+
+        var gemsFound = 0
+        var bombsDetonated = 0
+        for ((c, r) in toClear) {
+            val cell = grid[r][c]
+            when (cell.kind) {
+                CellKind.GEM_BLOCK -> gemsFound++
+                CellKind.RELIC_BOMB -> bombsDetonated++
+                else -> {}
+            }
+            if (cell.isFilled) {
+                spawnParticles(c + 0.5f, r + 0.5f, colorForIndex(cell.colorIndex), count = 3)
+            }
+            grid[r][c] = BoardCellState()
+        }
+
+        comboStreak++
+        maxComboRun = max(maxComboRun, comboStreak)
+        linesClearedRun += totalLines
+        endlessWaveLines += totalLines
+        deltaLinesCleared += totalLines
+        gemsCollectedRun += gemsFound
+        deltaGemsCollected += gemsFound
+
+        val clearPts = totalLines * totalLines * 110 +
+            totalLines * comboStreak * 45 +
+            toClear.size * 12 +
+            gemsFound * 90 +
+            bombsDetonated * 120
+        score += clearPts
+
+        val boardNowEmpty = (0 until BOARD_SIZE).all { r -> (0 until BOARD_SIZE).none { c -> grid[r][c].isFilled } }
+        if (boardNowEmpty) {
+            score += 1200
+            perfectClearsRun++
+            deltaPerfectClears++
+            addPopup(4f, 3.6f, "TABLEAU PARFAIT +1200!", theme.highlightGold)
+            addShockwave(4f, 4f, 5.2f, theme.highlightGold)
+        } else if (comboStreak >= 2 || totalLines >= 2) {
+            val label = buildString {
+                if (totalLines >= 2) append("${totalLines}x LIGNES ")
+                if (comboStreak >= 2) append("COMBO x$comboStreak ")
+                append("+$clearPts")
+            }
+            addPopup(popupX.coerceIn(1.5f, 6.5f), popupY.coerceIn(1.2f, 6.8f), label.trim(), theme.accentSecondary)
+        } else {
+            addPopup(popupX.coerceIn(1.5f, 6.5f), popupY.coerceIn(1.2f, 6.8f), "+$clearPts", theme.accentPrimary)
+        }
+
+        if (totalLines >= 2 || bombsDetonated > 0) {
+            shakeIntensity = 0.45f
+            addShockwave(popupX, popupY, 3.0f, theme.accentPrimary)
+        }
+        onSoundEvent(GameSoundEvent.LinesCleared(totalLines, comboStreak))
+        if (gemsFound > 0) onSoundEvent(GameSoundEvent.GemCollected)
+        if (bombsDetonated > 0) onSoundEvent(GameSoundEvent.BombBlast)
+        if (totalLines >= 2) onHapticHeavy() else onHapticMedium()
+
+        if (currentLevelMeta.isBoss && bossHp > 0) {
+            val bossDmg = totalLines + (if (totalLines >= 2) 1 else 0) + bombsDetonated
+            damageBoss(bossDmg, popupX, popupY)
+        }
+        return totalLines
+    }
+
+    private fun damageBoss(amount: Int, cx: Float, cy: Float) {
+        if (!currentLevelMeta.isBoss || bossHp <= 0) return
+        bossHp = (bossHp - amount).coerceAtLeast(0)
+        score += 320 * amount
+        shakeIntensity = 0.8f
+        onSoundEvent(GameSoundEvent.BossHit)
+        onHapticHeavy()
+        addPopup(cx.coerceIn(1.5f, 6.5f), (cy - 0.5f).coerceIn(1f, 6.5f), if (bossHp == 0) "GARDIEN VAINCU!" else "BOSS -$amount PV!", theme.accentSecondary)
+        if (bossHp <= 0) {
+            deltaBossesDefeated++
+        }
+    }
+
+    private fun dropBossVineBlock() {
+        val empties = mutableListOf<Pair<Int, Int>>()
+        for (r in 0 until BOARD_SIZE) {
+            for (c in 0 until BOARD_SIZE) {
+                if (!grid[r][c].isFilled) empties.add(c to r)
+            }
+        }
+        if (empties.size <= 16) return // Never crowd an already tight board
+        val (vc, vr) = empties[rnd.nextInt(empties.size)]
+        grid[vr][vc] = BoardCellState(CellKind.VINE_BLOCK, colorIndex = 0)
+        spawnParticles(vc + 0.5f, vr + 0.5f, Color(0xFFFB7185), count = 8)
+        addPopup(vc + 0.5f, vr + 0.5f, "LIANE DU BOSS!", Color(0xFFFB7185))
+    }
+
+    private fun checkVictoryOrAdvanceWave() {
+        if (status != GameStatus.PLAYING) return
+        if (isEndlessMode) {
+            val clearedWave = if (currentLevelMeta.isBoss) {
+                bossHp <= 0
+            } else {
+                endlessWaveLines >= currentLevelMeta.targetLines
+            }
+            if (clearedWave) {
+                endlessWave++
+                endlessWaveLines = 0
+                score += 250 + endlessWave * 40
+                if (score > bestScore) bestScore = score
+                if (endlessWave % 2 == 1) {
+                    shuffleCharges = (shuffleCharges + 1).coerceAtMost(3)
+                }
+                if (endlessWave % 3 == 0) {
+                    bombCharges = (bombCharges + 1).coerceAtMost(2)
+                }
+                loadBoardForMeta(LevelCatalog.endlessWaveLevel(endlessWave), preserveGrid = true)
+                onSoundEvent(GameSoundEvent.Victory)
+                onHapticMedium()
+                addPopup(4f, 2.2f, "VAGUE $endlessWave!", theme.highlightGold)
+            }
+            return
+        }
+
+        val won = when {
+            currentLevelMeta.isBoss -> bossHp <= 0
+            currentLevelMeta.targetGems > 0 -> gemsCollectedRun >= currentLevelMeta.targetGems
+            else -> linesClearedRun >= currentLevelMeta.targetLines
+        }
+        if (won) {
+            score += shuffleCharges * 120 + bombCharges * 180
+            starsEarned = when {
+                score >= currentLevelMeta.target3Stars || perfectClearsRun >= 1 || maxComboRun >= 3 -> 3
+                score >= currentLevelMeta.target2Stars || maxComboRun >= 2 -> 2
+                else -> 1
+            }
+            status = GameStatus.VICTORY
+            onSoundEvent(GameSoundEvent.Victory)
+            onHapticHeavy()
+            onLevelVictory(
+                currentLevelMeta.number,
+                starsEarned,
+                score,
+                blocksPlacedRun,
+                linesClearedRun,
+                gemsCollectedRun,
+                maxComboRun,
+                perfectClearsRun,
+                currentLevelMeta.isBoss
+            )
+        }
+    }
+
+    private fun triggerGameOver() {
+        status = GameStatus.GAME_OVER
+        onSoundEvent(GameSoundEvent.GameOver)
+        onHapticHeavy()
+        if (isEndlessMode) {
+            onEndlessGameOver(
+                score,
+                endlessWave,
+                blocksPlacedRun,
+                linesClearedRun,
+                gemsCollectedRun,
+                maxComboRun,
+                perfectClearsRun
+            )
+        }
+    }
+
+    private fun dealFreshTray() {
+        val occupancy = countFilledCells() / (BOARD_SIZE * BOARD_SIZE).toFloat()
+        val pool = if (occupancy > 0.58f) {
+            BlockShapes.catalog.filter { it.cells.size <= 4 }
+        } else {
+            BlockShapes.catalog
+        }
+
+        for (i in 0..2) {
+            val shape = pickWeightedShape(pool)
+            tray[i] = TrayPieceState(
+                uid = pieceUidSeq++,
+                shapeId = shape.id,
+                cells = shape.cells,
+                width = shape.width,
+                height = shape.height,
+                colorIndex = rnd.nextInt(5),
+                placed = false
+            )
+        }
+
+        // Smart fairness guarantee: if none of the 3 dealt pieces can fit yet another shape in the catalog can,
+        // swap slot 0 with a shape that is guaranteed to fit on the current board.
+        if (!hasAnyValidTrayPlacement()) {
+            val fittingShapes = BlockShapes.catalog.filter { canShapeFitAnywhere(it.cells) }
+            if (fittingShapes.isNotEmpty()) {
+                val rescued = fittingShapes[rnd.nextInt(fittingShapes.size)]
+                tray[0] = TrayPieceState(
+                    uid = pieceUidSeq++,
+                    shapeId = rescued.id,
+                    cells = rescued.cells,
+                    width = rescued.width,
+                    height = rescued.height,
+                    colorIndex = rnd.nextInt(5),
+                    placed = false
+                )
+            }
+        }
+    }
+
+    private fun pickWeightedShape(pool: List<BlockShapeDef>): BlockShapeDef {
+        val totalW = pool.sumOf { it.weight }.coerceAtLeast(1)
+        var roll = rnd.nextInt(totalW)
+        for (def in pool) {
+            roll -= def.weight
+            if (roll < 0) return def
+        }
+        return pool.first()
+    }
+
+    private fun countFilledCells(): Int {
+        var cnt = 0
+        for (r in 0 until BOARD_SIZE) {
+            for (c in 0 until BOARD_SIZE) {
+                if (grid[r][c].isFilled) cnt++
+            }
+        }
+        return cnt
+    }
+
+    private fun colorForIndex(idx: Int): Color {
+        val palette = theme.brickPalette
+        if (palette.isEmpty()) return theme.accentPrimary
+        return palette[idx.mod(palette.size)]
+    }
+
+    private fun spawnParticles(cx: Float, cy: Float, color: Color, count: Int) {
+        for (i in 0 until count) {
+            val ang = rnd.nextFloat() * 6.283f
+            val spd = 1.2f + rnd.nextFloat() * 2.5f
+            particles.add(
+                MutableParticle(
+                    x = cx,
+                    y = cy,
+                    vx = cos(ang.toDouble()).toFloat() * spd,
+                    vy = sin(ang.toDouble()).toFloat() * spd,
+                    radius = 0.08f + rnd.nextFloat() * 0.08f,
+                    color = color,
+                    life = 0.45f,
+                    maxLife = 0.45f
+                )
+            )
+        }
+    }
+
+    private fun addShockwave(cx: Float, cy: Float, maxRadius: Float, color: Color) {
+        shockwaves.add(MutableShockwave(cx, cy, 0.25f, maxRadius, color, life = 0.46f, maxLife = 0.46f))
+    }
+
+    private fun addPopup(cx: Float, cy: Float, text: String, color: Color) {
+        popups.add(MutablePopup(cx, cy, text, color, life = 0.95f, maxLife = 0.95f))
+    }
+
+    fun exportEndlessRunJson(): String? {
+        if (!isEndlessMode || status == GameStatus.GAME_OVER) return null
+        if (endlessWave <= 1 && score <= 0 && blocksPlacedRun <= 0) return null
+
+        val gridArr = JSONArray()
+        for (r in 0 until BOARD_SIZE) {
+            for (c in 0 until BOARD_SIZE) {
+                val cell = grid[r][c]
+                gridArr.put(cell.kind.ordinal * 10 + cell.colorIndex.coerceIn(0, 4))
+            }
+        }
+        val trayArr = JSONArray()
+        tray.forEach { piece ->
+            if (piece != null) {
+                trayArr.put(
+                    JSONObject().apply {
+                        put("shapeId", piece.shapeId)
+                        put("colorIndex", piece.colorIndex)
+                        put("placed", piece.placed)
+                    }
+                )
+            }
+        }
+
+        return JSONObject().apply {
+            put("schema", 1)
+            put("endlessWave", endlessWave)
+            put("endlessWaveLines", endlessWaveLines)
+            put("score", score)
+            put("comboStreak", comboStreak)
+            put("maxComboRun", maxComboRun)
+            put("blocksPlacedRun", blocksPlacedRun)
+            put("linesClearedRun", linesClearedRun)
+            put("gemsCollectedRun", gemsCollectedRun)
+            put("perfectClearsRun", perfectClearsRun)
+            put("bossHp", bossHp)
+            put("shuffleCharges", shuffleCharges)
+            put("bombCharges", bombCharges)
+            put("grid", gridArr)
+            put("tray", trayArr)
+        }.toString()
+    }
+
+    fun restoreEndlessRunJson(rawJson: String, bestEndlessScore: Int): Boolean {
+        val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return false
+        if (root.optInt("schema", 0) != 1) return false
+
+        val wave = root.optInt("endlessWave", 1).coerceAtLeast(1)
+        isEndlessMode = true
+        endlessWave = wave
+        bestScore = bestEndlessScore
+        resetCounters()
+        loadBoardForMeta(LevelCatalog.endlessWaveLevel(wave), preserveGrid = false)
+
+        endlessWaveLines = root.optInt("endlessWaveLines", 0).coerceAtLeast(0)
+        score = root.optInt("score", 0).coerceAtLeast(0)
+        comboStreak = root.optInt("comboStreak", 0).coerceAtLeast(0)
+        maxComboRun = root.optInt("maxComboRun", 0).coerceAtLeast(0)
+        blocksPlacedRun = root.optInt("blocksPlacedRun", 0).coerceAtLeast(0)
+        linesClearedRun = root.optInt("linesClearedRun", 0).coerceAtLeast(0)
+        gemsCollectedRun = root.optInt("gemsCollectedRun", 0).coerceAtLeast(0)
+        perfectClearsRun = root.optInt("perfectClearsRun", 0).coerceAtLeast(0)
+        shuffleCharges = root.optInt("shuffleCharges", 2).coerceIn(0, 3)
+        bombCharges = root.optInt("bombCharges", 1).coerceIn(0, 2)
+        if (currentLevelMeta.isBoss) {
+            bossHp = root.optInt("bossHp", bossMaxHp).coerceIn(0, bossMaxHp)
+        }
+
+        val gridArr = root.optJSONArray("grid")
+        if (gridArr != null && gridArr.length() == BOARD_SIZE * BOARD_SIZE) {
+            for (r in 0 until BOARD_SIZE) {
+                for (c in 0 until BOARD_SIZE) {
+                    val code = gridArr.optInt(r * BOARD_SIZE + c, 0)
+                    val kindIdx = (code / 10).coerceIn(0, CellKind.entries.lastIndex)
+                    val colIdx = (code % 10).coerceIn(0, 4)
+                    grid[r][c] = BoardCellState(CellKind.entries[kindIdx], colIdx)
+                }
+            }
+        }
+
+        val trayArr = root.optJSONArray("tray")
+        if (trayArr != null && trayArr.length() == 3) {
+            for (i in 0..2) {
+                val obj = trayArr.optJSONObject(i)
+                val shapeDef = obj?.let { BlockShapes.byId(it.optString("shapeId", "")) }
+                if (shapeDef != null && obj != null) {
+                    tray[i] = TrayPieceState(
+                        uid = pieceUidSeq++,
+                        shapeId = shapeDef.id,
+                        cells = shapeDef.cells,
+                        width = shapeDef.width,
+                        height = shapeDef.height,
+                        colorIndex = obj.optInt("colorIndex", i).coerceIn(0, 4),
+                        placed = obj.optBoolean("placed", false)
+                    )
+                }
+            }
+        } else {
+            dealFreshTray()
+        }
+
+        status = GameStatus.PAUSED
+        return true
+    }
+
+    fun drainIncrementalStats(): IncrementalStatsDelta {
+        val delta = IncrementalStatsDelta(
+            blocksPlaced = deltaBlocksPlaced,
+            linesCleared = deltaLinesCleared,
+            gemsCollected = deltaGemsCollected,
+            perfectClears = deltaPerfectClears,
+            maxCombo = maxComboRun,
+            bossesDefeated = deltaBossesDefeated
+        )
+        deltaBlocksPlaced = 0
+        deltaLinesCleared = 0
+        deltaGemsCollected = 0
+        deltaPerfectClears = 0
+        deltaBossesDefeated = 0
+        return delta
+    }
+
+    fun snapshot(): GameRenderSnapshot = GameRenderSnapshot(
+        boardSize = BOARD_SIZE,
+        grid = List(BOARD_SIZE) { r -> List(BOARD_SIZE) { c -> grid[r][c] } },
+        tray = tray.filterNotNull(),
+        score = score,
+        bestScore = bestScore,
+        comboStreak = comboStreak,
+        maxComboRun = maxComboRun,
+        blocksPlacedRun = blocksPlacedRun,
+        linesClearedRun = linesClearedRun,
+        gemsCollectedRun = gemsCollectedRun,
+        perfectClearsRun = perfectClearsRun,
+        bossHp = bossHp,
+        bossMaxHp = bossMaxHp,
+        shuffleCharges = shuffleCharges,
+        bombCharges = bombCharges,
+        hasAnyValidPlacement = hasAnyValidTrayPlacement(),
+        isEndlessMode = isEndlessMode,
+        endlessWave = endlessWave,
+        status = status,
+        starsEarned = starsEarned,
+        shakeIntensity = shakeIntensity,
+        particles = particles.map {
+            ParticleState(it.x, it.y, it.vx, it.vy, it.radius, it.color, (it.life / it.maxLife).coerceIn(0f, 1f), it.life, it.maxLife)
+        },
+        shockwaves = shockwaves.map {
+            ShockwaveState(it.x, it.y, it.radius, it.maxRadius, it.color, (it.life / it.maxLife).coerceIn(0f, 1f))
+        },
+        popups = popups.map {
+            FloatingPopupState(it.x, it.y, it.text, it.color, (it.life / it.maxLife).coerceIn(0f, 1f))
+        },
+        levelMeta = currentLevelMeta,
+        theme = theme
+    )
+
+    data class IncrementalStatsDelta(
+        val blocksPlaced: Int,
+        val linesCleared: Int,
+        val gemsCollected: Int,
+        val perfectClears: Int,
+        val maxCombo: Int,
+        val bossesDefeated: Int
+    )
+}

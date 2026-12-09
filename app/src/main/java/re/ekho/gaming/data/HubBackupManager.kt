@@ -5,6 +5,7 @@ import org.json.JSONObject
 import re.ekho.gaming.astrastack.data.AstraStackRepository
 import re.ekho.gaming.core.data.CustomThemeStore
 import re.ekho.gaming.core.leaderboard.LeaderboardClient
+import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
 
@@ -40,6 +41,7 @@ object HubBackupManager {
         astraRepository: AstraStackRepository,
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
+        jungleBlastRepository: JungleBlastRepository,
         customThemeStore: CustomThemeStore,
         pretty: Boolean = true
     ): String {
@@ -48,6 +50,7 @@ object HubBackupManager {
             astraObj = astraRepository.exportStateJson(),
             prismObj = prismRepository.exportStateJson(),
             pacNovaObj = pacNovaRepository.exportStateJson(),
+            jungleBlastObj = jungleBlastRepository.exportStateJson(),
             themesArr = customThemeStore.exportAllToJsonArray(),
             exportedAtMillis = System.currentTimeMillis()
         )
@@ -59,17 +62,19 @@ object HubBackupManager {
         astraRepository: AstraStackRepository,
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
+        jungleBlastRepository: JungleBlastRepository,
         customThemeStore: CustomThemeStore
     ): CloudBackupPayload {
         val hubObj = hubRepository.exportStateJson()
         val astraObj = astraRepository.exportStateJson()
         val prismObj = prismRepository.exportStateJson()
         val pacNovaObj = pacNovaRepository.exportStateJson()
+        val jungleBlastObj = jungleBlastRepository.exportStateJson()
         val themesArr = customThemeStore.exportAllToJsonArray()
 
-        val canonicalRoot = assembleBackupJson(hubObj, astraObj, prismObj, pacNovaObj, themesArr, exportedAtMillis = null)
+        val canonicalRoot = assembleBackupJson(hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj, themesArr, exportedAtMillis = null)
         val contentHash = LeaderboardClient.sha256Hex(canonicalRoot.toString())
-        val fullRoot = assembleBackupJson(hubObj, astraObj, prismObj, pacNovaObj, themesArr, exportedAtMillis = System.currentTimeMillis())
+        val fullRoot = assembleBackupJson(hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj, themesArr, exportedAtMillis = System.currentTimeMillis())
         return CloudBackupPayload(
             compactJson = fullRoot.toString(),
             contentHash = contentHash
@@ -81,6 +86,7 @@ object HubBackupManager {
         astraObj: JSONObject,
         prismObj: JSONObject,
         pacNovaObj: JSONObject,
+        jungleBlastObj: JSONObject,
         themesArr: JSONArray,
         exportedAtMillis: Long?
     ): JSONObject = JSONObject().apply {
@@ -94,6 +100,7 @@ object HubBackupManager {
             put(GameRegistry.GAME_ASTRASTACK, astraObj)
             put(GameRegistry.GAME_PRISMBREAK, prismObj)
             put(GameRegistry.GAME_PACNOVA, pacNovaObj)
+            put(GameRegistry.GAME_JUNGLEBLAST, jungleBlastObj)
         })
         put("customThemes", themesArr)
     }
@@ -104,6 +111,7 @@ object HubBackupManager {
         astraRepository: AstraStackRepository,
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
+        jungleBlastRepository: JungleBlastRepository,
         customThemeStore: CustomThemeStore
     ): Result<BackupImportSummary> {
         val parsed = parseAndValidateBackup(rawJson).getOrElse { return Result.failure(it) }
@@ -124,6 +132,10 @@ object HubBackupManager {
             pacNovaRepository.importStateJson(it)
             gamesRestored++
         }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_JUNGLEBLAST)?.let {
+            jungleBlastRepository.importStateJson(it)
+            gamesRestored++
+        }
 
         customThemeStore.replaceAllFromJsonArray(parsed.themesArr)
 
@@ -141,6 +153,7 @@ object HubBackupManager {
         astraRepository: AstraStackRepository,
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
+        jungleBlastRepository: JungleBlastRepository,
         customThemeStore: CustomThemeStore
     ): Result<BackupMergeSummary> {
         val cloud = parseAndValidateBackup(rawCloudJson).getOrElse { return Result.failure(it) }
@@ -149,6 +162,7 @@ object HubBackupManager {
         val localAstra = astraRepository.exportStateJson()
         val localPrism = prismRepository.exportStateJson()
         val localPacNova = pacNovaRepository.exportStateJson()
+        val localJungleBlast = jungleBlastRepository.exportStateJson()
         val localThemes = customThemeStore.exportAllToJsonArray()
 
         val (mergedHub, hubContributed) = mergeHubStateJson(localHub, cloud.hubObj)
@@ -163,6 +177,10 @@ object HubBackupManager {
         val (mergedPacNova, pacNovaContributed) = mergeGameStateJson(
             localObj = localPacNova,
             cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_PACNOVA)
+        )
+        val (mergedJungleBlast, jungleContributed) = mergeGameStateJson(
+            localObj = localJungleBlast,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_JUNGLEBLAST)
         )
         val (mergedThemes, themesContributed) = mergeCustomThemesJsonArray(localThemes, cloud.themesArr)
 
@@ -180,13 +198,17 @@ object HubBackupManager {
             pacNovaRepository.importStateJson(mergedPacNova)
             gamesRestored++
         }
+        if (mergedJungleBlast != null) {
+            jungleBlastRepository.importStateJson(mergedJungleBlast)
+            gamesRestored++
+        }
         customThemeStore.replaceAllFromJsonArray(mergedThemes)
 
         return Result.success(
             BackupMergeSummary(
                 gamesRestored = gamesRestored,
                 customThemesRestored = mergedThemes.length(),
-                mergedLocalProgress = hubContributed || astraContributed || prismContributed || pacNovaContributed || themesContributed
+                mergedLocalProgress = hubContributed || astraContributed || prismContributed || pacNovaContributed || jungleContributed || themesContributed
             )
         )
     }
@@ -254,7 +276,15 @@ object HubBackupManager {
         merged.put("currentStreakDays", mergedCurr)
         merged.put("bestStreakDays", mergedBest)
 
-        val contributed = mergedLast > cloudLast || mergedCurr > cloudCurr || mergedBest > cloudBest
+        val cloudOrder = cloudObj.optJSONArray("gameOrder")?.takeIf { it.length() > 0 }
+        val localOrder = localObj.optJSONArray("gameOrder")?.takeIf { it.length() > 0 }
+        val orderContributed = cloudOrder == null && localOrder != null
+        val chosenOrder = cloudOrder ?: localOrder
+        if (chosenOrder != null) {
+            merged.put("gameOrder", chosenOrder)
+        }
+
+        val contributed = mergedLast > cloudLast || mergedCurr > cloudCurr || mergedBest > cloudBest || orderContributed
         return merged to contributed
     }
 
@@ -297,6 +327,9 @@ object HubBackupManager {
             "totalPelletsEaten" to 0,
             "totalGhostsEaten" to 0,
             "bestGhostCombo" to 0,
+            "totalGemsCollected" to 0,
+            "totalBlocksPlaced" to 0,
+            "perfectClears" to 0,
             "gamesPlayed" to 0,
             "bossesDefeated" to 0,
             "maxComboEver" to 0,

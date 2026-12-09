@@ -108,6 +108,35 @@ class SoundEngine {
         playSequence(floatArrayOf(root, root * 1.26f, root * 1.5f, root * 2f), stepMs = 42, volume = 0.24f)
     }
 
+    fun playBlockPlace() {
+        val start = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> 280f
+            SoundTimbre.CRYSTAL_GLASS -> 520f
+            SoundTimbre.LOFI_CHILL, SoundTimbre.MODERN_SOFT -> 240f
+            else -> 320f
+        }
+        playTone(startFreq = start, endFreq = start * 1.18f, durationMs = 44, volume = 0.19f)
+    }
+
+    fun playBlockBlastClear(linesCleared: Int, combo: Int) {
+        val count = linesCleared.coerceIn(1, 5)
+        val clampedCombo = combo.coerceIn(1, 10)
+        val semitoneRatio = Math.pow(1.059463, (clampedCombo + count).toDouble()).toFloat()
+        val root = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> 392f
+            SoundTimbre.CRYSTAL_GLASS -> 640f
+            SoundTimbre.LOFI_CHILL -> 310f
+            else -> 440f
+        }
+        val f = (root * semitoneRatio).coerceAtMost(1760f)
+        val notes = if (count >= 3) {
+            floatArrayOf(f, f * 1.25f, f * 1.5f, f * 2.0f)
+        } else {
+            floatArrayOf(f, f * 1.25f, if (count >= 2) f * 1.5f else f * 1.33f)
+        }
+        playSequence(notes, stepMs = 44, volume = 0.25f)
+    }
+
     fun playLineClear(lines: Int, combo: Int) {
         val count = lines.coerceIn(1, 4)
         val clampedCombo = combo.coerceIn(1, 10)

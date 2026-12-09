@@ -364,6 +364,28 @@ fun GameScreen(
                     backgroundBitmap = backgroundBitmap,
                     modifier = Modifier.aspectRatio(15f / 19f)
                 )
+                if (snapshot.status == GameStatus.PLAYING && snapshot.waitingForFirstInput) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp),
+                        shape = RoundedCornerShape(50),
+                        color = theme.surfaceElevated.copy(alpha = 0.94f),
+                        border = BorderStroke(1.2.dp, theme.accentPrimary.copy(alpha = 0.78f))
+                    ) {
+                        Text(
+                            text = if (progress.controlMode == ControlMode.TILT) {
+                                "Inclinez ou glissez pour démarrer"
+                            } else {
+                                "Glissez dans une direction pour démarrer"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = theme.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))

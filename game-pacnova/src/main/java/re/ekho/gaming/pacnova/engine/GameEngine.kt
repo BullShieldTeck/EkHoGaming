@@ -97,6 +97,7 @@ class GameEngine(
     private var lastPlayerCol = 7
     private var lastPlayerRow = 13
     private var playerStationarySec = 0f
+    private var waitingForFirstInput = true
 
     private data class MutableGhost(
         val id: Int,
@@ -300,11 +301,9 @@ class GameEngine(
     private fun resetActorPositions() {
         playerX = playerSpawn.col + 0.5f
         playerY = playerSpawn.row + 0.5f
-        val initialDir = listOf(Direction.RIGHT, Direction.LEFT, Direction.UP, Direction.DOWN)
-            .firstOrNull { d -> isPassableForPlayer(playerSpawn.col + d.dx, playerSpawn.row + d.dy) }
-            ?: Direction.RIGHT
-        playerDir = initialDir
-        desiredDir = initialDir
+        playerDir = Direction.NONE
+        desiredDir = Direction.NONE
+        waitingForFirstInput = true
         lastPlayerCol = playerSpawn.col
         lastPlayerRow = playerSpawn.row
         playerStationarySec = 0f
@@ -348,6 +347,12 @@ class GameEngine(
 
     fun setDirection(dir: Direction) {
         if (dir == Direction.NONE) return
+        if (status == GameStatus.PLAYING && waitingForFirstInput) {
+            waitingForFirstInput = false
+            playerDir = dir
+            desiredDir = dir
+            return
+        }
         desiredDir = dir
         // Instant 180-degree reversal is always crisp and immediate
         if (status == GameStatus.PLAYING && dir == playerDir.opposite()) {
@@ -389,6 +394,11 @@ class GameEngine(
     fun step(rawDt: Float) {
         if (status != GameStatus.PLAYING) return
         val dt = rawDt.coerceIn(0.001f, 0.05f)
+        if (waitingForFirstInput) {
+            mouthTimer += dt * 4f
+            updateVisualEffects(dt)
+            return
+        }
         elapsedPlaySec += dt
         if (tiltSteerCooldown > 0f) tiltSteerCooldown = (tiltSteerCooldown - dt).coerceAtLeast(0f)
         if (turboTimer > 0f) turboTimer = (turboTimer - dt).coerceAtLeast(0f)
@@ -1288,6 +1298,7 @@ class GameEngine(
         }.getOrDefault(Direction.RIGHT)
         playerDir = restoredDir
         desiredDir = restoredDir
+        waitingForFirstInput = false
         invulnTimer = 1.4f
         status = GameStatus.PAUSED
         return true
@@ -1364,6 +1375,7 @@ class GameEngine(
             isEndlessMode = isEndlessMode,
             endlessWave = endlessWave,
             status = status,
+            waitingForFirstInput = waitingForFirstInput,
             starsEarned = starsEarned,
             shakeIntensity = shakeIntensity,
             levelMeta = currentLevelMeta,

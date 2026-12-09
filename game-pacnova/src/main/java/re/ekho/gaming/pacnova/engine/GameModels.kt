@@ -176,6 +176,7 @@ data class GameRenderSnapshot(
     val isEndlessMode: Boolean = false,
     val endlessWave: Int = 1,
     val status: GameStatus = GameStatus.READY,
+    val waitingForFirstInput: Boolean = false,
     val starsEarned: Int = 0,
     val shakeIntensity: Float = 0f,
     val levelMeta: LevelMetadata = LevelCatalog.forLevel(1),

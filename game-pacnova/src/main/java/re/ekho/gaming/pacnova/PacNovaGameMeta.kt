@@ -15,6 +15,6 @@ object PacNovaGameMeta {
         badgeCount = 28,
         accentPrimaryHex = 0xFFFACC15L,
         accentSecondaryHex = 0xFFFF2E93L,
-        isNew = true
+        isNew = false
     )
 }

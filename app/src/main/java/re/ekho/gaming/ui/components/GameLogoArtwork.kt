@@ -247,6 +247,70 @@ fun GameLogoArtwork(
                     drawCircle(color = Color(0xFF060913), radius = gr * 0.13f, center = Offset(gx + gr * 0.28f, pacCy - gr * 0.2f))
                 }
 
+                "jungleblast" -> {
+                    val cols = 4
+                    val margin = w * 0.12f
+                    val gap = w * 0.04f
+                    val tile = (w - margin * 2f - gap * (cols - 1)) / cols
+                    val palette = listOf(
+                        Color(0xFF10B981),
+                        Color(0xFF34D399),
+                        Color(0xFFFACC15),
+                        Color(0xFFF97316)
+                    )
+                    // 4x4 mini Block Blast cluster + emerald gem & highlight
+                    val filled = setOf(
+                        0 to 0, 1 to 0, 2 to 0,
+                        1 to 1, 2 to 1,
+                        0 to 2, 1 to 2, 3 to 2,
+                        2 to 3, 3 to 3
+                    )
+                    for (r in 0 until cols) {
+                        for (c in 0 until cols) {
+                            val bx = margin + c * (tile + gap)
+                            val by = margin + r * (tile + gap)
+                            if ((c to r) !in filled) {
+                                drawRoundRect(
+                                    color = Color(0xFF064E3B).copy(alpha = 0.55f),
+                                    topLeft = Offset(bx, by),
+                                    size = Size(tile, tile),
+                                    cornerRadius = CornerRadius(tile * 0.24f, tile * 0.24f)
+                                )
+                            } else {
+                                val tileCol = palette[(r * 2 + c) % palette.size]
+                                drawRoundRect(
+                                    color = tileCol,
+                                    topLeft = Offset(bx, by),
+                                    size = Size(tile, tile),
+                                    cornerRadius = CornerRadius(tile * 0.24f, tile * 0.24f)
+                                )
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.34f),
+                                    topLeft = Offset(bx + tile * 0.14f, by + tile * 0.10f),
+                                    size = Size(tile * 0.72f, tile * 0.24f),
+                                    cornerRadius = CornerRadius(tile * 0.12f, tile * 0.12f)
+                                )
+                                if (c == 1 && r == 1) {
+                                    // Emerald gem diamond inside block
+                                    val cx = bx + tile * 0.5f
+                                    val cy = by + tile * 0.5f
+                                    drawCircle(
+                                        color = Color(0xFFECFDF5),
+                                        radius = tile * 0.22f,
+                                        center = Offset(cx, cy)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // Golden star sparkle accent on top-right empty cell
+                    drawCircle(
+                        color = Color(0xFFFDE047),
+                        radius = w * 0.055f,
+                        center = Offset(w * 0.79f, h * 0.21f)
+                    )
+                }
+
                 else -> {
                     drawCircle(
                         brush = Brush.radialGradient(

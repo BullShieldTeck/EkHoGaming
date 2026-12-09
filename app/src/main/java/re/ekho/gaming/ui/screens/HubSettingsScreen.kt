@@ -90,6 +90,7 @@ import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.data.HubState
 import re.ekho.gaming.notifications.HubStreakReminderManager
+import re.ekho.gaming.ui.components.HubAccountProfileCard
 import java.util.Locale
 
 @Composable
@@ -102,6 +103,15 @@ fun HubSettingsScreen(
     isCheckingUpdate: Boolean,
     statusBanner: String?,
     onDismissBanner: () -> Unit,
+    isSavingPseudo: Boolean,
+    pseudoError: String?,
+    showAuthSupportContact: Boolean,
+    onClearPseudoError: () -> Unit,
+    onRegisterAccount: (String, String, () -> Unit) -> Unit,
+    onLoginAccount: (String, String, () -> Unit) -> Unit,
+    onRenamePseudo: (String, () -> Unit) -> Unit,
+    onChangePassword: (String, String, String, () -> Unit) -> Unit,
+    onDisableLeaderboard: (Boolean, () -> Unit) -> Unit,
     onSelectHubTheme: (String) -> Unit,
     onToggleMusic: () -> Unit,
     onPreviousMusic: () -> Unit,
@@ -176,7 +186,7 @@ fun HubSettingsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Apparence, audio Open Lo-Fi, rappels et sauvegarde globale",
+                text = "Compte, apparence, audio Open Lo-Fi, rappels et sauvegarde globale",
                 style = MaterialTheme.typography.bodyMedium,
                 color = theme.textSecondary
             )
@@ -207,6 +217,22 @@ fun HubSettingsScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                // Player Account Card (sync / register / login / rename / password / offline)
+                HubAccountProfileCard(
+                    theme = theme,
+                    hubState = hubState,
+                    isSavingPseudo = isSavingPseudo,
+                    pseudoError = pseudoError,
+                    showAuthSupportContact = showAuthSupportContact,
+                    onClearPseudoError = onClearPseudoError,
+                    onRegisterAccount = onRegisterAccount,
+                    onLoginAccount = onLoginAccount,
+                    onRenamePseudo = onRenamePseudo,
+                    onChangePassword = onChangePassword,
+                    onDisableLeaderboard = onDisableLeaderboard,
+                    cornerRadius = 22
+                )
+
                 // Hub Theme Card (Automatique / AMOLED Pur / Clair Pur)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),

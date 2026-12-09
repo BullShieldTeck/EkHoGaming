@@ -18,6 +18,7 @@ enum class ThemePreviewStyle {
     ASTRASTACK,
     PRISMBREAK,
     PACNOVA,
+    JUNGLEBLAST,
     GENERIC
 }
 
@@ -111,6 +112,40 @@ fun CoreThemeMiniPreviewCanvas(
             )
             drawCircle(color = Color.White, radius = 2.6f, center = Offset(gx - 3.5f, cy - 3f))
             drawCircle(color = Color.White, radius = 2.6f, center = Offset(gx + 3.5f, cy - 3f))
+        } else if (previewStyle == ThemePreviewStyle.JUNGLEBLAST) {
+            val cell = 12f
+            val gap = 2.2f
+            val step = cell + gap
+            val startX = (size.width - step * 6f) * 0.5f
+            val startY = 12f
+            for (r in 0..3) {
+                for (c in 0..5) {
+                    val x = startX + c * step
+                    val y = startY + r * step
+                    val filled = (r == 2) || (r == 0 && c in listOf(0, 1, 3, 4)) ||
+                        (r == 1 && c in listOf(1, 2, 4, 5)) || (r == 3 && c in listOf(0, 2, 3))
+                    if (filled) {
+                        val col = if (r == 2) {
+                            themeItem.highlightGold
+                        } else {
+                            palette[(r + c) % palette.size]
+                        }
+                        drawRoundRect(
+                            color = col,
+                            topLeft = Offset(x, y),
+                            size = Size(cell, cell),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                    } else {
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.08f),
+                            topLeft = Offset(x, y),
+                            size = Size(cell, cell),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                    }
+                }
+            }
         } else {
             val cell = 14f
             val gap = 2f

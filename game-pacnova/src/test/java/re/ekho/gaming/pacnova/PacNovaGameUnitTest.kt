@@ -105,9 +105,18 @@ class PacNovaGameUnitTest {
         engine.startCampaignLevel(1)
         val initialSnap = engine.snapshot()
         assertEquals(GameStatus.PLAYING, initialSnap.status)
+        assertTrue(initialSnap.waitingForFirstInput)
         val initialX = initialSnap.player.x
 
-        // Move right from spawn (7.5, 13.5) and eat pellets along the highway
+        // Remains stationary before the first player gesture
+        repeat(25) { engine.step(0.02f) }
+        val idleSnap = engine.snapshot()
+        assertEquals(initialX, idleSnap.player.x, 0.001f)
+        assertEquals(0, idleSnap.eatenPellets)
+
+        // Move right from spawn (7.5, 13.5) on first gesture and eat pellets along the highway
+        engine.setDirection(Direction.RIGHT)
+        assertFalse(engine.snapshot().waitingForFirstInput)
         repeat(45) { engine.step(0.02f) }
         val movedSnap = engine.snapshot()
         assertTrue(movedSnap.player.x > initialX)
@@ -176,6 +185,7 @@ class PacNovaGameUnitTest {
 
         val engine = GameEngine()
         engine.startEndlessRun(bestEndlessScore = 500)
+        engine.setDirection(Direction.RIGHT)
         repeat(60) { engine.step(0.02f) }
         val exported = engine.exportEndlessRunJson()!!
         val beforeSnap = engine.snapshot()

@@ -11,6 +11,7 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 | **AstraStack** | Puzzle (type Tetris) | 120 niveaux Campagne avec Boss + mode Arcade Infini + 28 badges |
 | **PrismBreak** | Casse-Briques | 120 niveaux Campagne avec Boss + mode Arcade Infini + 28 badges |
 | **PacNova** | Labyrinthe (type Pac-Man) | 120 niveaux Campagne avec 12 Archontes Boss + mode Arcade Infini + 28 badges |
+| **JungleBlast** | Puzzle (type Block Blast) | Grille 8×8 sans gravité, 120 niveaux avec 12 Gardiens Boss + mode Arcade Infini + 28 badges |
 
 ---
 
@@ -20,7 +21,8 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 - **Compte joueur & sauvegarde Cloud optionnelle** :
   - Au 1er lancement, choix entre **Créer un compte** (pseudo unique + mot de passe haché `SHA-256` côté client), **Se connecter** ou **Jouer en invité (100 % hors-ligne)**, avec modification du pseudo ou du mot de passe depuis le profil.
   - **Fusion intelligente automatique** à la connexion : les progrès réalisés en mode invité sont fusionnés sans doublon ni perte avec la sauvegarde Cloud existante.
-- **Sauvegarde & reprise du mode Infini** : mettez en pause ou changez de jeu et reprenez votre partie Infini exactement là où vous l'avez laissée sur **AstraStack**, **PrismBreak** et **PacNova**.
+- **Sauvegarde & reprise du mode Infini** : mettez en pause ou changez de jeu et reprenez votre partie Infini exactement là où vous l'avez laissée sur **AstraStack**, **PrismBreak**, **PacNova** et **JungleBlast**.
+- **Personnalisation de l'accueil & profil accessible** : réorganisez vos jeux par glisser-déposer (`≡`) dans l'ordre qui vous convient et gérez votre compte joueur (connexion, pseudo, mot de passe) depuis les **Réglages** ou le **Classement**.
 - **Lecteur audio Open Lo-Fi partagé** : 15 pistes intégrées d'office au format `.ogg`, contrôles de lecture et téléchargement optionnel en un clic du pack complet (+151 pistes depuis [`BullShieldTeck/ekho-games-audio`](https://github.com/BullShieldTeck/ekho-games-audio)).
 - **Thèmes visuels & éditeur sur-mesure** : mode Hub **Auto / AMOLED Pur / Clair Pur**, thèmes débloqués par étoiles dans les jeux et créateur de thèmes personnalisés (couleurs, images de fond, timbres sonores).
 - **Série quotidienne & gestion des données** : série partagée entre tous les jeux, rappel quotidien local optionnel, accueil épuré avec bouton **Filtrer** et indicateur de défilement, onglet **Données** (masquer, réafficher ou effacer par jeu) et export/import de sauvegarde JSON complète.
@@ -36,7 +38,8 @@ EkHoGaming/
 ├── core/               # Contrat Hub, audio Lo-Fi, thèmes, badges, client classement, vérif. mises à jour
 ├── game-astrastack/    # Module complet du jeu AstraStack
 ├── game-prismbreak/    # Module complet du jeu PrismBreak
-└── game-pacnova/       # Module complet du jeu PacNova
+├── game-pacnova/       # Module complet du jeu PacNova
+└── game-jungleblast/   # Module complet du jeu JungleBlast (Block Blast)
 ```
 
 ---
@@ -65,7 +68,7 @@ EkHoGaming/
 ### Commandes Gradle
 ```bash
 # Tests unitaires sur tous les modules
-./gradlew :core:testDebugUnitTest :game-astrastack:testDebugUnitTest :game-prismbreak:testDebugUnitTest :game-pacnova:testDebugUnitTest :app:testDebugUnitTest
+./gradlew :core:testDebugUnitTest :game-astrastack:testDebugUnitTest :game-prismbreak:testDebugUnitTest :game-pacnova:testDebugUnitTest :game-jungleblast:testDebugUnitTest :app:testDebugUnitTest
 
 # APK Release
 ./gradlew :app:assembleRelease

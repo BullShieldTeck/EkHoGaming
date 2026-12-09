@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Info
@@ -68,11 +70,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,10 +88,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -140,7 +151,9 @@ fun HubHomeScreen(
     onOpenLeaderboard: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
-    onCheckUpdates: () -> Unit
+    onCheckUpdates: () -> Unit,
+    onReorderGames: (List<String>) -> Unit = {},
+    onReorderHapticTick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -150,19 +163,33 @@ fun HubHomeScreen(
 
     BackHandler { showExitConfirm = true }
 
-    val activeGames = remember(hubState.hiddenGameIds) {
-        GameRegistry.allGames.filter { it.id !in hubState.hiddenGameIds }
+    val activeGames = remember(hubState.hiddenGameIds, hubState.gameOrder) {
+        GameRegistry.orderedGames(hubState.gameOrder).filter { it.id !in hubState.hiddenGameIds }
     }
-    val availableGenres = remember(activeGames) {
-        activeGames.map { it.category }.distinct()
-    }
-    val visibleGames = remember(activeGames, selectedGenre) {
-        if (selectedGenre != null) {
-            activeGames.filter { it.category == selectedGenre }
-        } else {
-            activeGames
+    var localOrder by remember { mutableStateOf(activeGames) }
+    var draggingGameId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val itemHeightsPx = remember { mutableStateMapOf<String, Int>() }
+    val spacingPx = with(LocalDensity.current) { 14.dp.toPx() }
+    val latestLocalOrder by rememberUpdatedState(localOrder)
+
+    LaunchedEffect(activeGames, draggingGameId) {
+        if (draggingGameId == null) {
+            localOrder = activeGames
         }
     }
+
+    val availableGenres = remember(localOrder) {
+        localOrder.map { it.category }.distinct()
+    }
+    val visibleGames = remember(localOrder, selectedGenre) {
+        if (selectedGenre != null) {
+            localOrder.filter { it.category == selectedGenre }
+        } else {
+            localOrder
+        }
+    }
+    val canReorder = selectedGenre == null && visibleGames.size > 1
     val gamesListState = rememberLazyListState()
     val canScrollForward by remember { derivedStateOf { gamesListState.canScrollForward } }
     val canScrollBackward by remember { derivedStateOf { gamesListState.canScrollBackward } }
@@ -691,10 +718,76 @@ fun HubHomeScreen(
                                 maxStars = game.maxStars,
                                 totalBadges = game.badgeCount
                             )
+                            val isDragging = draggingGameId == game.id
+                            val handleModifier = Modifier.pointerInput(game.id, canReorder) {
+                                if (!canReorder) return@pointerInput
+                                detectDragGestures(
+                                    onDragStart = {
+                                        draggingGameId = game.id
+                                        dragOffsetY = 0f
+                                        onReorderHapticTick()
+                                    },
+                                    onDragEnd = {
+                                        val finalIds = latestLocalOrder.map { it.id }
+                                        draggingGameId = null
+                                        dragOffsetY = 0f
+                                        onReorderGames(finalIds)
+                                    },
+                                    onDragCancel = {
+                                        val finalIds = latestLocalOrder.map { it.id }
+                                        draggingGameId = null
+                                        dragOffsetY = 0f
+                                        onReorderGames(finalIds)
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetY += dragAmount.y
+                                        val orderNow = latestLocalOrder
+                                        val idx = orderNow.indexOfFirst { it.id == game.id }
+                                        if (idx >= 0) {
+                                            val ownH = (itemHeightsPx[game.id] ?: 360).toFloat() + spacingPx
+                                            if (dragOffsetY > ownH * 0.55f && idx < orderNow.lastIndex) {
+                                                val nextId = orderNow[idx + 1].id
+                                                val nextH = (itemHeightsPx[nextId] ?: ownH.toInt()).toFloat() + spacingPx
+                                                val mutable = orderNow.toMutableList()
+                                                val tmp = mutable[idx]
+                                                mutable[idx] = mutable[idx + 1]
+                                                mutable[idx + 1] = tmp
+                                                localOrder = mutable
+                                                dragOffsetY -= nextH
+                                                onReorderHapticTick()
+                                            } else if (dragOffsetY < -ownH * 0.55f && idx > 0) {
+                                                val prevId = orderNow[idx - 1].id
+                                                val prevH = (itemHeightsPx[prevId] ?: ownH.toInt()).toFloat() + spacingPx
+                                                val mutable = orderNow.toMutableList()
+                                                val tmp = mutable[idx]
+                                                mutable[idx] = mutable[idx - 1]
+                                                mutable[idx - 1] = tmp
+                                                localOrder = mutable
+                                                dragOffsetY += prevH
+                                                onReorderHapticTick()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
                             HubGameCard(
                                 game = game,
                                 stats = stats,
                                 theme = theme,
+                                canReorder = canReorder,
+                                isDragging = isDragging,
+                                cardModifier = Modifier
+                                    .onSizeChanged { itemHeightsPx[game.id] = it.height }
+                                    .zIndex(if (isDragging) 2f else 0f)
+                                    .graphicsLayer {
+                                        translationY = if (isDragging) dragOffsetY else 0f
+                                        val scale = if (isDragging) 1.02f else 1f
+                                        scaleX = scale
+                                        scaleY = scale
+                                    },
+                                dragHandleModifier = handleModifier,
                                 onPlay = { onPlayGame(game.id) },
                                 onCategoryClick = {
                                     selectedGenre = if (selectedGenre == game.category) null else game.category
@@ -930,6 +1023,10 @@ private fun HubGameCard(
     game: EkHoGameDefinition,
     stats: GameSummaryStats,
     theme: GameTheme,
+    canReorder: Boolean = false,
+    isDragging: Boolean = false,
+    cardModifier: Modifier = Modifier,
+    dragHandleModifier: Modifier = Modifier,
     onPlay: () -> Unit,
     onCategoryClick: () -> Unit
 ) {
@@ -937,12 +1034,15 @@ private fun HubGameCard(
     val playButtonContainer = if (!theme.isLight) Color(0xFFFACC15) else accent
     val playButtonContent = if (!theme.isLight) Color(0xFF060913) else Color.White
     Surface(
-        modifier = Modifier
+        modifier = cardModifier
             .fillMaxWidth()
             .testTag("hub_game_card_${game.id}"),
         shape = RoundedCornerShape(22.dp),
-        color = theme.surfaceCard,
-        border = BorderStroke(1.2.dp, accent.copy(alpha = if (theme.isLight) 0.55f else 0.45f))
+        color = if (isDragging) theme.surfaceElevated else theme.surfaceCard,
+        border = BorderStroke(
+            width = if (isDragging) 1.8.dp else 1.2.dp,
+            color = if (isDragging) accent else accent.copy(alpha = if (theme.isLight) 0.55f else 0.45f)
+        )
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -996,6 +1096,18 @@ private fun HubGameCard(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                 )
                             }
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (canReorder) {
+                            Icon(
+                                imageVector = Icons.Rounded.DragHandle,
+                                contentDescription = "Glisser pour réorganiser",
+                                tint = if (isDragging) accent else theme.textSecondary.copy(alpha = 0.72f),
+                                modifier = dragHandleModifier
+                                    .size(28.dp)
+                                    .padding(4.dp)
+                                    .testTag("hub_drag_handle_${game.id}")
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))

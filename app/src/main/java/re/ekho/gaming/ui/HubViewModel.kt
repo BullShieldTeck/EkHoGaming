@@ -52,6 +52,7 @@ import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.data.HubState
+import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.notifications.HubStreakReminderManager
 import re.ekho.gaming.pacnova.data.PacNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
@@ -72,6 +73,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val astraRepository = AstraStackRepository(appContext)
     val prismRepository = PrismBreakRepository(appContext)
     val pacNovaRepository = PacNovaRepository(appContext)
+    val jungleBlastRepository = JungleBlastRepository(appContext)
     val customThemeStore = CustomThemeStore(appContext)
 
     val musicEngine = MusicEngine(appContext)
@@ -117,12 +119,14 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         hubState,
         astraRepository.progressFlow,
         prismRepository.progressFlow,
-        pacNovaRepository.progressFlow
-    ) { hub, astra, prism, pac ->
+        pacNovaRepository.progressFlow,
+        jungleBlastRepository.progressFlow
+    ) { hub, astra, prism, pac, jungle ->
         mapOf(
             GameRegistry.GAME_ASTRASTACK to astra.toSummaryStats(hub.bestStreakDays),
             GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(hub.bestStreakDays),
-            GameRegistry.GAME_PACNOVA to pac.toSummaryStats(hub.bestStreakDays)
+            GameRegistry.GAME_PACNOVA to pac.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_JUNGLEBLAST to jungle.toSummaryStats(hub.bestStreakDays)
         )
     }.stateIn(
         scope = viewModelScope,
@@ -130,7 +134,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = mapOf(
             GameRegistry.GAME_ASTRASTACK to GameSummaryStats(),
             GameRegistry.GAME_PRISMBREAK to GameSummaryStats(),
-            GameRegistry.GAME_PACNOVA to GameSummaryStats()
+            GameRegistry.GAME_PACNOVA to GameSummaryStats(),
+            GameRegistry.GAME_JUNGLEBLAST to GameSummaryStats()
         )
     )
 
@@ -282,7 +287,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 astraRepository.progressFlow,
                 prismRepository.progressFlow,
                 pacNovaRepository.progressFlow,
-                customThemes
+                combine(jungleBlastRepository.progressFlow, customThemes) { j, t -> j to t }
             ) { hub, _, _, _, _ -> hub }
                 .collect { hub ->
                     if (!isApplyingCloudRestore && isConnectedAccount(hub)) {
@@ -408,9 +413,20 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 GameRegistry.GAME_ASTRASTACK -> astraRepository.eraseAllSavedData()
                 GameRegistry.GAME_PRISMBREAK -> prismRepository.eraseAllSavedData()
                 GameRegistry.GAME_PACNOVA -> pacNovaRepository.eraseAllSavedData()
+                GameRegistry.GAME_JUNGLEBLAST -> jungleBlastRepository.eraseAllSavedData()
             }
             _statusBanner.value = "Sauvegarde de ${def.title} effacée."
         }
+    }
+
+    fun reorderGames(orderedIds: List<String>) {
+        viewModelScope.launch {
+            hubRepository.setGameOrder(orderedIds)
+        }
+    }
+
+    fun lightHapticTick() {
+        hapticHelper.lightTap()
     }
 
     fun recordDailyActivity(triggerDialogIfNewDay: Boolean = false) {
@@ -604,6 +620,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                         astraRepository = astraRepository,
                         prismRepository = prismRepository,
                         pacNovaRepository = pacNovaRepository,
+                        jungleBlastRepository = jungleBlastRepository,
                         customThemeStore = customThemeStore
                     )
                     appContext.contentResolver.openOutputStream(destUri)?.use { out ->
@@ -638,6 +655,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 astraRepository = astraRepository,
                 prismRepository = prismRepository,
                 pacNovaRepository = pacNovaRepository,
+                jungleBlastRepository = jungleBlastRepository,
                 customThemeStore = customThemeStore
             )
             _statusBanner.value = result.fold(
@@ -807,6 +825,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                                 astraRepository = astraRepository,
                                 prismRepository = prismRepository,
                                 pacNovaRepository = pacNovaRepository,
+                                jungleBlastRepository = jungleBlastRepository,
                                 customThemeStore = customThemeStore
                             )
                             mergeSummary = mergeResult.getOrNull()
@@ -834,6 +853,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                             astraRepository = astraRepository,
                             prismRepository = prismRepository,
                             pacNovaRepository = pacNovaRepository,
+                            jungleBlastRepository = jungleBlastRepository,
                             customThemeStore = customThemeStore
                         )
                         lastCloudSaveHash = restoredPayload.contentHash
@@ -1078,10 +1098,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val astra = astraRepository.progressFlow.first()
         val prism = prismRepository.progressFlow.first()
         val pacNova = pacNovaRepository.progressFlow.first()
+        val jungle = jungleBlastRepository.progressFlow.first()
         return mapOf(
             GameRegistry.GAME_ASTRASTACK to astra.toSummaryStats(bestStreakDays),
             GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(bestStreakDays),
-            GameRegistry.GAME_PACNOVA to pacNova.toSummaryStats(bestStreakDays)
+            GameRegistry.GAME_PACNOVA to pacNova.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_JUNGLEBLAST to jungle.toSummaryStats(bestStreakDays)
         )
     }
 
@@ -1276,6 +1298,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 astraRepository = astraRepository,
                 prismRepository = prismRepository,
                 pacNovaRepository = pacNovaRepository,
+                jungleBlastRepository = jungleBlastRepository,
                 customThemeStore = customThemeStore
             )
             if (!force && lastCloudSaveHash == payload.contentHash) return

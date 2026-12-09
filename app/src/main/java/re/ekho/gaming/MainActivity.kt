@@ -24,6 +24,7 @@ import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.PrismBreakTheme
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubRepository
+import re.ekho.gaming.jungleblast.JungleBlastGameHost
 import re.ekho.gaming.pacnova.PacNovaGameHost
 import re.ekho.gaming.prismbreak.PrismBreakGameHost
 import re.ekho.gaming.ui.HubScreen
@@ -102,6 +103,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    GameRegistry.GAME_JUNGLEBLAST -> {
+                        JungleBlastGameHost(
+                            repository = viewModel.jungleBlastRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
                     else -> {
                         PrismBreakTheme(activeGameTheme = activeTheme) {
                             when (hubScreen) {
@@ -145,7 +153,9 @@ class MainActivity : ComponentActivity() {
                                     onOpenLeaderboard = { viewModel.openLeaderboard() },
                                     onOpenSettings = { viewModel.navigateToHub(HubScreen.SETTINGS) },
                                     onOpenAbout = { viewModel.navigateToHub(HubScreen.ABOUT) },
-                                    onCheckUpdates = { viewModel.checkForUpdates() }
+                                    onCheckUpdates = { viewModel.checkForUpdates() },
+                                    onReorderGames = { orderedIds -> viewModel.reorderGames(orderedIds) },
+                                    onReorderHapticTick = { viewModel.lightHapticTick() }
                                 )
 
                                 HubScreen.DATA -> HubDataScreen(
@@ -170,6 +180,25 @@ class MainActivity : ComponentActivity() {
                                     isCheckingUpdate = isCheckingUpdate,
                                     statusBanner = statusBanner,
                                     onDismissBanner = { viewModel.dismissBanner() },
+                                    isSavingPseudo = isSavingPseudo,
+                                    pseudoError = pseudoError,
+                                    showAuthSupportContact = showAuthSupportContact,
+                                    onClearPseudoError = { viewModel.clearPseudoError() },
+                                    onRegisterAccount = { pseudo, password, onDone ->
+                                        viewModel.registerAccount(pseudo, password, onDone)
+                                    },
+                                    onLoginAccount = { pseudo, password, onDone ->
+                                        viewModel.loginAccount(pseudo, password, onDone)
+                                    },
+                                    onRenamePseudo = { pseudo, onDone ->
+                                        viewModel.renamePlayerPseudo(pseudo, onDone)
+                                    },
+                                    onChangePassword = { currentPw, newPw, confirmPw, onDone ->
+                                        viewModel.changeAccountPassword(currentPw, newPw, confirmPw, onDone)
+                                    },
+                                    onDisableLeaderboard = { deleteOnline, onDone ->
+                                        viewModel.disableLeaderboard(deleteOnline, onDone)
+                                    },
                                     onSelectHubTheme = { id -> viewModel.selectHubTheme(id) },
                                     onToggleMusic = { viewModel.toggleMusic() },
                                     onPreviousMusic = { viewModel.previousMusic() },

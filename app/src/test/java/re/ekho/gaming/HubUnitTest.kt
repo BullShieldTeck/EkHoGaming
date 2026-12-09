@@ -20,6 +20,7 @@ import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
+import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
 
@@ -30,6 +31,7 @@ class HubUnitTest {
     private lateinit var astraRepository: AstraStackRepository
     private lateinit var prismRepository: PrismBreakRepository
     private lateinit var pacNovaRepository: PacNovaRepository
+    private lateinit var jungleBlastRepository: JungleBlastRepository
     private lateinit var customThemeStore: CustomThemeStore
 
     @Before
@@ -39,12 +41,14 @@ class HubUnitTest {
         astraRepository = AstraStackRepository(app)
         prismRepository = PrismBreakRepository(app)
         pacNovaRepository = PacNovaRepository(app)
+        jungleBlastRepository = JungleBlastRepository(app)
         customThemeStore = CustomThemeStore(app)
 
         hubRepository.eraseAllHubData()
         astraRepository.eraseAllSavedData()
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
+        jungleBlastRepository.eraseAllSavedData()
         customThemeStore.clearAll()
     }
 
@@ -52,7 +56,12 @@ class HubUnitTest {
     fun freshInstallDefaultsAndVolumes() = runTest {
         val state = hubRepository.hubStateFlow.first()
         assertEquals(
-            setOf(GameRegistry.GAME_ASTRASTACK, GameRegistry.GAME_PRISMBREAK, GameRegistry.GAME_PACNOVA),
+            setOf(
+                GameRegistry.GAME_ASTRASTACK,
+                GameRegistry.GAME_PRISMBREAK,
+                GameRegistry.GAME_PACNOVA,
+                GameRegistry.GAME_JUNGLEBLAST
+            ),
             state.installedGameIds
         )
         assertTrue(state.hiddenGameIds.isEmpty())
@@ -62,7 +71,10 @@ class HubUnitTest {
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_ASTRASTACK))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PRISMBREAK))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PACNOVA))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_JUNGLEBLAST))
         assertTrue(GameRegistry.GAME_PACNOVA in state.installedGameIds)
+        assertTrue(GameRegistry.GAME_JUNGLEBLAST in state.installedGameIds)
+        assertEquals(4, GameRegistry.allGames.size)
         assertFalse(GameRegistry.isPreinstalled("future_downloadable_game"))
         assertEquals(listOf("Puzzle", "Casse-Briques", "Labyrinthe"), GameRegistry.allGames.map { it.category }.distinct())
     }
@@ -98,6 +110,7 @@ class HubUnitTest {
         hubRepository.uninstallGame(GameRegistry.GAME_ASTRASTACK)
         hubRepository.uninstallGame(GameRegistry.GAME_PRISMBREAK)
         hubRepository.uninstallGame(GameRegistry.GAME_PACNOVA)
+        hubRepository.uninstallGame(GameRegistry.GAME_JUNGLEBLAST)
 
         val stateAfterUninstall = hubRepository.hubStateFlow.first()
         assertTrue(stateAfterUninstall.installedGameIds.isEmpty())
@@ -172,6 +185,17 @@ class HubUnitTest {
             ghostsEaten = 6
         )
         pacNovaRepository.setSoundPackOverride(SoundTimbre.LOFI_CHILL)
+        jungleBlastRepository.recordCampaignVictory(
+            levelNumber = 1,
+            starsEarned = 3,
+            score = 2600,
+            blocksPlaced = 12,
+            linesCleared = 4,
+            gemsCollected = 4,
+            maxCombo = 2,
+            perfectClears = 0,
+            isBoss = false
+        )
         customThemeStore.saveTheme(
             CustomThemeSpec(
                 id = "custom_test_1",
@@ -185,6 +209,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
 
@@ -195,6 +220,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(badResult.isFailure)
@@ -205,6 +231,7 @@ class HubUnitTest {
         astraRepository.eraseAllSavedData()
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
+        jungleBlastRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         val restoreResult = HubBackupManager.importFullBackupJson(
@@ -213,22 +240,31 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restoreResult.isSuccess)
         val summary = restoreResult.getOrThrow()
-        assertEquals(3, summary.gamesRestored)
+        assertEquals(4, summary.gamesRestored)
         assertEquals(1, summary.customThemesRestored)
 
         val restoredHub = hubRepository.hubStateFlow.first()
         assertEquals(0.62f, restoredHub.musicVolume, 0.001f)
-        assertEquals(setOf(GameRegistry.GAME_ASTRASTACK, GameRegistry.GAME_PACNOVA), restoredHub.installedGameIds)
+        assertEquals(
+            setOf(
+                GameRegistry.GAME_ASTRASTACK,
+                GameRegistry.GAME_PACNOVA,
+                GameRegistry.GAME_JUNGLEBLAST
+            ),
+            restoredHub.installedGameIds
+        )
         assertEquals(3, astraRepository.progressFlow.first().totalStars)
         assertEquals(SoundTimbre.RETRO_SYNTH, astraRepository.progressFlow.first().soundPackOverride)
         assertEquals(2, prismRepository.progressFlow.first().totalStars)
         assertEquals(SoundTimbre.CRYSTAL_GLASS, prismRepository.progressFlow.first().soundPackOverride)
         assertEquals(3, pacNovaRepository.progressFlow.first().totalStars)
         assertEquals(SoundTimbre.LOFI_CHILL, pacNovaRepository.progressFlow.first().soundPackOverride)
+        assertEquals(3, jungleBlastRepository.progressFlow.first().totalStars)
         assertEquals("custom_test_1", customThemeStore.themes.value.firstOrNull()?.id)
     }
 
@@ -258,6 +294,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
 
@@ -273,6 +310,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restoreResult.isSuccess)
@@ -302,6 +340,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         Thread.sleep(5)
@@ -310,6 +349,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         assertFalse(payload1.compactJson.contains("\n  "))
@@ -329,6 +369,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         assertFalse(payload1.contentHash == payload3.contentHash)
@@ -341,6 +382,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restore.isSuccess)
@@ -369,6 +411,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore,
             pretty = false
         )
@@ -378,6 +421,7 @@ class HubUnitTest {
         astraRepository.eraseAllSavedData()
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
+        jungleBlastRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         hubRepository.recordDailyActivity(day20200 + 1) // Consecutive day -> should merge with Cloud streak 4 -> 5!
@@ -395,12 +439,13 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(mergeResult.isSuccess)
         val summary = mergeResult.getOrThrow()
         assertTrue(summary.mergedLocalProgress)
-        assertEquals(3, summary.gamesRestored)
+        assertEquals(4, summary.gamesRestored)
         assertEquals(2, summary.customThemesRestored)
 
         val mergedHub = hubRepository.hubStateFlow.first()
@@ -433,6 +478,7 @@ class HubUnitTest {
         astraRepository.eraseAllSavedData()
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
+        jungleBlastRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         val cleanRestore = HubBackupManager.mergeCloudBackupJson(
@@ -441,6 +487,7 @@ class HubUnitTest {
             astraRepository = astraRepository,
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
             customThemeStore = customThemeStore
         ).getOrThrow()
         assertFalse(cleanRestore.mergedLocalProgress)
@@ -469,5 +516,42 @@ class HubUnitTest {
         hubRepository.unhideGame(GameRegistry.GAME_PACNOVA)
         assertFalse(GameRegistry.GAME_PACNOVA in hubRepository.hubStateFlow.first().hiddenGameIds)
         assertEquals(2, pacNovaRepository.progressFlow.first().highestUnlockedLevel)
+    }
+
+    @Test
+    fun customGameOrderPersistsAndSurvivesBackup() = runTest {
+        val customOrder = listOf(
+            GameRegistry.GAME_JUNGLEBLAST,
+            GameRegistry.GAME_PACNOVA,
+            GameRegistry.GAME_PRISMBREAK,
+            GameRegistry.GAME_ASTRASTACK
+        )
+        hubRepository.setGameOrder(customOrder)
+        val savedState = hubRepository.hubStateFlow.first()
+        assertEquals(customOrder, savedState.gameOrder)
+        assertEquals(customOrder, GameRegistry.orderedGames(savedState.gameOrder).map { it.id })
+
+        val backupJson = HubBackupManager.exportFullBackupJson(
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
+            customThemeStore = customThemeStore
+        )
+
+        hubRepository.eraseAllHubData()
+        assertTrue(hubRepository.hubStateFlow.first().gameOrder.isEmpty())
+
+        HubBackupManager.importFullBackupJson(
+            rawJson = backupJson,
+            hubRepository = hubRepository,
+            astraRepository = astraRepository,
+            prismRepository = prismRepository,
+            pacNovaRepository = pacNovaRepository,
+            jungleBlastRepository = jungleBlastRepository,
+            customThemeStore = customThemeStore
+        )
+        assertEquals(customOrder, hubRepository.hubStateFlow.first().gameOrder)
     }
 }
