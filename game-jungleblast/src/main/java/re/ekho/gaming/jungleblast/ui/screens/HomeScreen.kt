@@ -1,11 +1,14 @@
 package re.ekho.gaming.jungleblast.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -28,14 +31,12 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -47,15 +48,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import re.ekho.gaming.core.R as CoreR
 import re.ekho.gaming.core.audio.MusicPlaybackState
 import re.ekho.gaming.core.hub.HubSharedAudioState
 import re.ekho.gaming.core.ui.components.AnimatedThemeBackground
 import re.ekho.gaming.core.ui.theme.GameTheme
+import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.jungleblast.data.BadgeCatalog
 import re.ekho.gaming.jungleblast.data.JungleBlastProgress
 
@@ -64,7 +74,7 @@ fun HomeScreen(
     theme: GameTheme,
     progress: JungleBlastProgress,
     sharedAudio: HubSharedAudioState = HubSharedAudioState(),
-    appVersionName: String = "1.5.0",
+    appVersionName: String = "1.5.1",
     onPlayCampaign: () -> Unit,
     onPlayEndless: () -> Unit,
     onOpenThemes: () -> Unit,
@@ -79,7 +89,9 @@ fun HomeScreen(
     onReturnToHub: () -> Unit = {}
 ) {
     BackHandler(onBack = onReturnToHub)
+    val context = LocalContext.current
     val unlockedBadgesCount = BadgeCatalog.unlockedIds(progress, sharedAudio.bestStreakDays).size
+    val totalBadgesCount = BadgeCatalog.all.size
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedThemeBackground(theme = theme)
@@ -98,14 +110,14 @@ fun HomeScreen(
         ) {
             Text(
                 text = "JUNGLEBLAST",
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 34.sp),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp),
                 color = theme.textPrimary,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Bloc & Canopée 8×8 • EkHo Gaming v$appVersionName",
-                style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.6.sp),
+                text = "JungleBlast • EkHo Gaming v$appVersionName",
+                style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.8.sp),
                 color = theme.textSecondary
             )
 
@@ -183,43 +195,73 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 15.dp, horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    HomeStatMetric(label = "Niveau", value = "${progress.highestUnlockedLevel}/120", theme = theme)
-                    HomeStatMetric(label = "Étoiles", value = "${progress.totalStars}/360", theme = theme)
-                    HomeStatMetric(label = "Record Infini", value = "${progress.endlessHighScore}", theme = theme)
-                    HomeStatMetric(label = "Badges", value = "$unlockedBadgesCount/${BadgeCatalog.all.size}", theme = theme)
+                    StatColumn("ÉTOILES", "${progress.totalStars} / 360", theme.highlightGold, theme.textSecondary)
+                    StatColumn("SÉRIE", "${sharedAudio.currentStreakDays} j", theme.accentPrimary, theme.textSecondary)
+                    StatColumn("RECORD INFINI", "${progress.endlessHighScore}", theme.accentSecondary, theme.textSecondary)
                 }
             }
 
-            Spacer(modifier = Modifier.weight(0.55f, fill = true))
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val goldTint = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold
+            Surface(
+                onClick = onOpenLeaderboard,
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = theme.surfaceCard,
+                border = BorderStroke(1.dp, goldTint.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = goldTint, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Classement global",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = theme.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "Campagne & Infini",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.textSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.weight(1f, fill = true))
 
             Button(
                 onClick = onPlayCampaign,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
-                shape = RoundedCornerShape(20.dp),
+                    .height(64.dp)
+                    .testTag("campaign_button"),
+                shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = theme.accentPrimary,
                     contentColor = theme.onAccentPrimary
                 )
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(28.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.Start) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(stringResource(CoreR.string.action_play_campaign), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "CAMPAGNE EXPÉDITION",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        "120 Niveaux • 12 Gardiens Boss",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = theme.onAccentPrimary.copy(alpha = 0.85f)
+                        text = "12 chapitres • Boss tous les 10 niveaux",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = theme.onAccentPrimary.copy(alpha = 0.8f)
                     )
                 }
             }
@@ -230,98 +272,129 @@ fun HomeScreen(
                 onClick = onPlayEndless,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.5.dp, theme.accentSecondary),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary)
-            ) {
-                Icon(Icons.Rounded.AllInclusive, contentDescription = null, tint = theme.accentSecondary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (progress.hasSavedEndlessRun) {
-                        "CONTINUER INFINI (Vague ${progress.savedEndlessWave})"
-                    } else {
-                        "ARCADE INFINI"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    .height(if (progress.hasSavedEndlessRun) 64.dp else 60.dp)
+                    .testTag("endless_button"),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.5.dp, theme.accentSecondary.copy(alpha = 0.85f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = theme.surfaceCard,
+                    contentColor = theme.textPrimary
                 )
+            ) {
+                Icon(Icons.Rounded.AllInclusive, contentDescription = null, tint = theme.accentSecondary, modifier = Modifier.size(26.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                if (progress.hasSavedEndlessRun) {
+                    Column {
+                        Text("Reprendre Arcade Infini", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = "Vague ${progress.savedEndlessWave} • ${progress.savedEndlessScore} pts",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = theme.accentSecondary
+                        )
+                    }
+                } else {
+                    Text(stringResource(CoreR.string.action_play_endless), style = MaterialTheme.typography.titleLarge)
+                }
             }
 
-            Spacer(modifier = Modifier.weight(0.95f, fill = true))
+            Spacer(modifier = Modifier.weight(1.1f, fill = true))
             Spacer(modifier = Modifier.height(24.dp))
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickNavButton(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MenuTile(
                     icon = Icons.Rounded.Palette,
-                    label = "Thèmes",
+                    title = "Thèmes",
+                    subtitle = "${GameThemes.all.size} ambiances + créateur",
+                    accent = theme.accentPrimary,
                     theme = theme,
                     onClick = onOpenThemes,
                     modifier = Modifier.weight(1f)
                 )
-                QuickNavButton(
+                MenuTile(
                     icon = Icons.Rounded.EmojiEvents,
-                    label = "Stats & Badges",
+                    title = "Stats & Badges",
+                    subtitle = "$unlockedBadgesCount/$totalBadgesCount badges",
+                    accent = theme.highlightGold,
                     theme = theme,
                     onClick = onOpenStats,
                     modifier = Modifier.weight(1f)
                 )
             }
+
             Spacer(modifier = Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickNavButton(
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MenuTile(
                     icon = Icons.Rounded.Settings,
-                    label = "Paramètres",
+                    title = "Réglages",
+                    subtitle = "Sons & options",
+                    accent = theme.accentTertiary,
                     theme = theme,
                     onClick = onOpenSettings,
                     modifier = Modifier.weight(1f)
                 )
-                QuickNavButton(
+                MenuTile(
                     icon = Icons.Rounded.Info,
-                    label = "À propos",
+                    title = "Crédits",
+                    subtitle = "Guide",
+                    accent = theme.accentSecondary,
                     theme = theme,
                     onClick = onOpenAbout,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onOpenLeaderboard,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.2.dp, theme.highlightGold.copy(alpha = 0.72f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.highlightGold)
-            ) {
-                Icon(Icons.Rounded.Leaderboard, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Classement Mondial En Ligne", fontWeight = FontWeight.Bold)
-            }
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
                 onClick = onReturnToHub,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, theme.cardBorder),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textSecondary)
+                border = BorderStroke(1.dp, theme.accentSecondary.copy(alpha = 0.55f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = theme.surfaceCard,
+                    contentColor = theme.textPrimary
+                )
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = theme.accentSecondary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Retour à EkHo Gaming")
+                Text("Retour à EkHo Gaming", style = MaterialTheme.typography.titleMedium)
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
             Row(
+                modifier = Modifier
+                    .clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ekho.re")))
+                        }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Rounded.Star, contentDescription = null, tint = theme.highlightGold, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(5.dp))
+                Image(
+                    painter = painterResource(id = CoreR.drawable.ekho_creator_logo),
+                    contentDescription = "Logo ekho.re",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Créé par ", style = MaterialTheme.typography.labelMedium, color = theme.textSecondary)
                 Text(
-                    "Thème actif : ${theme.title} • ekho.re",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = theme.textSecondary
+                    text = "ekho.re",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline
+                    ),
+                    color = theme.accentPrimary
                 )
             }
         }
@@ -329,31 +402,46 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeStatMetric(label: String, value: String, theme: GameTheme) {
+private fun StatColumn(label: String, value: String, accent: Color, labelColor: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = theme.textSecondary)
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = labelColor)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(text = value, style = MaterialTheme.typography.headlineMedium, color = accent)
     }
 }
 
 @Composable
-private fun QuickNavButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
+private fun MenuTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
     theme: GameTheme,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    OutlinedButton(
+    Surface(
         onClick = onClick,
-        modifier = modifier.height(50.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, theme.cardBorder),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
-        contentPadding = PaddingValues(horizontal = 10.dp)
+        modifier = modifier.height(92.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = theme.surfaceCard,
+        border = BorderStroke(1.dp, theme.cardBorder)
     ) {
-        Icon(icon, contentDescription = null, tint = theme.accentPrimary, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(26.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = theme.textPrimary)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                color = theme.textSecondary
+            )
+        }
     }
 }

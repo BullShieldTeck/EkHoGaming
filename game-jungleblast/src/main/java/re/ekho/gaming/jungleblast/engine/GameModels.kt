@@ -28,7 +28,9 @@ data class TrayPieceState(
     val width: Int,
     val height: Int,
     val colorIndex: Int,
-    val placed: Boolean = false
+    val placed: Boolean = false,
+    val rotationSteps: Int = 0,
+    val isRotatable: Boolean = false
 )
 
 enum class GameStatus {
@@ -71,6 +73,7 @@ data class FloatingPopupState(
 
 sealed interface GameSoundEvent {
     data object BlockPlaced : GameSoundEvent
+    data object PieceRotated : GameSoundEvent
     data class LinesCleared(val lines: Int, val combo: Int) : GameSoundEvent
     data object GemCollected : GameSoundEvent
     data object BombBlast : GameSoundEvent
@@ -116,6 +119,7 @@ data class GameRenderSnapshot(
     val shuffleCharges: Int = 1,
     val bombCharges: Int = 1,
     val hasAnyValidPlacement: Boolean = true,
+    val needsRotationToFit: Boolean = false,
     val isEndlessMode: Boolean = false,
     val endlessWave: Int = 1,
     val status: GameStatus = GameStatus.READY,

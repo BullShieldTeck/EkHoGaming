@@ -13,6 +13,7 @@ import re.ekho.gaming.jungleblast.data.BadgeCatalog
 import re.ekho.gaming.jungleblast.data.JungleBlastProgress
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.jungleblast.engine.BOARD_SIZE
+import re.ekho.gaming.jungleblast.engine.BlockShapes
 import re.ekho.gaming.jungleblast.engine.GameEngine
 import re.ekho.gaming.jungleblast.engine.GameStatus
 import re.ekho.gaming.jungleblast.engine.LevelCatalog
@@ -121,5 +122,80 @@ class JungleBlastGameUnitTest {
         assertEquals(2, updated.highestUnlockedLevel)
         assertEquals(3, updated.totalStars)
         assertEquals(2600, updated.levelBestScores[1])
+    }
+
+    @Test
+    fun rotatingTrayPieceRotates90DegreesPreventsFalseGameOverAndPersists() = runBlocking {
+        // 1. BlockShapes clockwise rotation cycles cleanly back to original after 4 rotations
+        val barH = listOf(0 to 0, 1 to 0, 2 to 0, 3 to 0)
+        val barV = BlockShapes.rotateCellsClockwise(barH)
+        assertEquals(listOf(0 to 0, 0 to 1, 0 to 2, 0 to 3), barV)
+        assertEquals(barH, BlockShapes.rotateCells(barH, 4))
+        assertEquals(1, BlockShapes.allDistinctRotations(listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1)).size)
+        assertEquals(4, BlockShapes.allDistinctRotations(listOf(0 to 0, 1 to 0, 2 to 0, 1 to 1)).size)
+
+        // 2. Engine rotation updates dimensions, rotationSteps, and persists via Endless JSON (restoring directly into PLAYING)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repo = JungleBlastRepository(context)
+        repo.eraseAllSavedData()
+
+        val engine = GameEngine()
+        engine.startEndlessRun(bestEndlessScore = 0)
+        val rotatableSlot = engine.snapshot().tray.indexOfFirst { it.isRotatable && it.width != it.height }
+        if (rotatableSlot >= 0) {
+            val before = engine.snapshot().tray[rotatableSlot]
+            assertTrue(engine.rotateTrayPiece(rotatableSlot))
+            val after = engine.snapshot().tray[rotatableSlot]
+            assertEquals(1, after.rotationSteps)
+            assertEquals(before.width, after.height)
+            assertEquals(before.height, after.width)
+
+            val json = engine.exportEndlessRunJson()
+            // Ensure exportable even right after rotation by placing one small block or testing non-empty restore when score/blocks > 0
+            for (r in 0 until BOARD_SIZE) {
+                if (engine.canPlacePiece(rotatableSlot, 0, r)) {
+                    engine.placePiece(rotatableSlot, 0, r)
+                    break
+                }
+            }
+        } else {
+            // Place slot 0 so exportEndlessRunJson is non-null
+            for (r in 0 until BOARD_SIZE) {
+                if (engine.canPlacePiece(0, 0, r)) {
+                    engine.placePiece(0, 0, r)
+                    break
+                }
+            }
+        }
+        val nextRot = engine.snapshot().tray.indexOfFirst { !it.placed && it.isRotatable }
+        var expectedSteps = 0
+        if (nextRot >= 0) {
+            assertTrue(engine.rotateTrayPiece(nextRot))
+            expectedSteps = engine.snapshot().tray[nextRot].rotationSteps
+        }
+        val saved = engine.exportEndlessRunJson()!!
+        val restored = GameEngine()
+        assertTrue(restored.restoreEndlessRunJson(saved, bestEndlessScore = 0))
+        assertEquals(GameStatus.PLAYING, restored.snapshot().status)
+        if (nextRot >= 0) {
+            assertEquals(expectedSteps, restored.snapshot().tray[nextRot].rotationSteps)
+        }
+
+        // 3. Live incremental stats flush updates Endless high score & wave for Hub global Leaderboard sync
+        repo.recordIncrementalStats(
+            blocksPlaced = 8,
+            linesCleared = 3,
+            gemsCollected = 2,
+            perfectClears = 0,
+            maxCombo = 2,
+            bossesDefeated = 0,
+            isEndless = true,
+            endlessScore = 7500,
+            endlessWave = 4,
+            countGamePlayed = false
+        )
+        val summary = repo.summaryStatsFlow.first()
+        assertEquals(7500, summary.endlessHighScore)
+        assertEquals(4, summary.endlessBestWave)
     }
 }

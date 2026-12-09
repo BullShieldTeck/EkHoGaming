@@ -19,11 +19,23 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,10 +55,19 @@ import re.ekho.gaming.core.ui.theme.GameTheme
 @Composable
 fun AboutScreen(
     theme: GameTheme,
+    appVersionName: String,
+    isCheckingUpdate: Boolean = false,
+    onCheckUpdate: () -> Unit = {},
+    onOpenTutorial: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val openCreatorWebsite = {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ekho.re")))
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedThemeBackground(theme = theme)
@@ -61,7 +82,7 @@ fun AboutScreen(
                 .align(Alignment.Center)
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)
         ) {
-            Text("À PROPOS & RÈGLES", style = MaterialTheme.typography.headlineMedium, color = theme.textPrimary)
+            Text("À PROPOS & GUIDE", style = MaterialTheme.typography.headlineMedium, color = theme.textPrimary)
             Spacer(modifier = Modifier.height(12.dp))
 
             Column(
@@ -78,33 +99,38 @@ fun AboutScreen(
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("JUNGLEBLAST", style = MaterialTheme.typography.headlineLarge, color = theme.textPrimary, fontWeight = FontWeight.ExtraBold)
-                                Text("Puzzle Bloc 8×8 • EkHo Gaming", style = MaterialTheme.typography.bodySmall, color = theme.textSecondary)
+                                Text("Puzzle Bloc 8×8 • v$appVersionName", style = MaterialTheme.typography.bodySmall, color = theme.textSecondary)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "ekho.re",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDecoration = TextDecoration.Underline
+                                    ),
+                                    color = theme.accentPrimary,
+                                    modifier = Modifier.clickable { openCreatorWebsite() }
+                                )
                             }
                             Image(
                                 painter = painterResource(id = CoreR.drawable.ekho_creator_logo),
-                                contentDescription = "EkHo",
-                                modifier = Modifier.size(64.dp),
-                                contentScale = ContentScale.Fit
+                                contentDescription = "Logo ekho.re",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(92.dp).clickable { openCreatorWebsite() }
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            "Placez vos trios de blocs sur la grille 8×8 sans gravité, réalisez des combos en croix (lignes + colonnes), libérez les gemmes d'émeraude et triomphez des 12 Gardiens Boss.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = theme.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "ekho.re",
-                            color = theme.accentSecondary,
-                            fontWeight = FontWeight.Bold,
-                            textDecoration = TextDecoration.Underline,
-                            modifier = Modifier.clickable {
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ekho.re")))
-                                }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onOpenTutorial, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Tutoriel")
                             }
-                        )
+                            OutlinedButton(onClick = onCheckUpdate, enabled = !isCheckingUpdate, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (isCheckingUpdate) "Vérif..." else "Mises à jour")
+                            }
+                        }
                     }
                 }
 
@@ -115,12 +141,16 @@ fun AboutScreen(
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Mécaniques & Jokers", style = MaterialTheme.typography.titleMedium, color = theme.accentPrimary, fontWeight = FontWeight.Bold)
-                        Text("• Gemmes d'Émeraude : complétez la ligne ou colonne traversant une gemme pour la récolter.", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
-                        Text("• Bombes Reliques dorées : explosent automatiquement sur 3×3 cases dès qu'elles sont prises dans un effacement.", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
-                        Text("• Mélanger (Shuffle) : renouvelle vos 3 pièces du plateau quand vous cherchez une ouverture.", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
-                        Text("• Bombe Coco 3×3 : touchez ce bouton puis la grille pour nettoyer instantanément une zone 3×3.", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
-                        Text("• Mode Infini sauvegardé : quittez à tout moment sans perdre votre vague ni vos pièces en cours.", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = theme.accentSecondary, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Histoire", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = "Les 12 sanctuaires de la Canopée renferment des gemmes anciennes gardées par les Esprits Totems. Imbriquez vos blocs sur la grille 8×8, déclenchez des combos en croix et triomphez de chaque Gardien Boss.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = theme.textSecondary
+                        )
                     }
                 }
 
@@ -130,23 +160,44 @@ fun AboutScreen(
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Dédicace", style = MaterialTheme.typography.titleMedium, color = theme.highlightGold, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            "Merci à ma famille et à mes enfants Enzo, Maé et Zoé pour l'énergie derrière EkHo Gaming.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = theme.textSecondary
-                        )
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Guide des Blocs, Gemmes & Jokers", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
+                        GuideRow(Icons.Rounded.RotateRight, "Rotation libre 90°", "Touchez une pièce du plateau pour l'orienter à votre guise avant de la poser.", theme.accentPrimary, theme)
+                        GuideRow(Icons.Rounded.GridView, "Combos & Tableau Parfait", "Complétez plusieurs lignes/colonnes à la fois ou videz la grille (+1 200 pts).", theme.accentSecondary, theme)
+                        GuideRow(Icons.Rounded.AutoAwesome, "Gemmes & Bombes Reliques", "Alignez une ligne sur une gemme pour la récolter ou faites exploser une bombe relique 3×3.", theme.positiveAccent, theme)
+                        GuideRow(Icons.Rounded.Shuffle, "Joker Mélanger", "Renouvelle instantanément les 3 pièces disponibles en main.", theme.accentSecondary, theme)
+                        GuideRow(Icons.Rounded.LocalFireDepartment, "Joker Bombe Coco 3×3", "Nettoie une zone 3×3 au choix et inflige 1 dégât aux Gardiens Boss.", theme.highlightGold, theme)
                     }
                 }
             }
 
-            ErgonomicBottomBackBar(
-                theme = theme,
-                onBack = onBack,
-                backTestTag = "about_back"
-            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ErgonomicBottomBackBar(theme = theme, onBack = onBack, backTestTag = "jungleblast_about_back")
+        }
+    }
+}
+
+@Composable
+private fun GuideRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    tint: androidx.compose.ui.graphics.Color,
+    theme: GameTheme
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = tint.copy(alpha = 0.16f),
+            modifier = Modifier.size(34.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+        }
+        Column {
+            Text(text = title, style = MaterialTheme.typography.labelLarge, color = theme.textPrimary, fontWeight = FontWeight.Bold)
+            Text(text = description, style = MaterialTheme.typography.bodySmall, color = theme.textSecondary)
         }
     }
 }

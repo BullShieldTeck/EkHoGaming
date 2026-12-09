@@ -207,10 +207,13 @@ class JungleBlastRepository(private val context: Context) {
         perfectClears: Int,
         maxCombo: Int,
         bossesDefeated: Int,
-        countGamePlayed: Boolean
+        isEndless: Boolean = false,
+        endlessScore: Int = 0,
+        endlessWave: Int = 1,
+        countGamePlayed: Boolean = false
     ) {
         if (blocksPlaced <= 0 && linesCleared <= 0 && gemsCollected <= 0 &&
-            perfectClears <= 0 && bossesDefeated <= 0 && !countGamePlayed
+            perfectClears <= 0 && bossesDefeated <= 0 && !isEndless && !countGamePlayed
         ) return
         context.jungleBlastGameDataStore.edit { prefs ->
             if (blocksPlaced > 0) {
@@ -229,6 +232,16 @@ class JungleBlastRepository(private val context: Context) {
                 prefs[Keys.BOSSES_DEFEATED] = (prefs[Keys.BOSSES_DEFEATED] ?: 0) + bossesDefeated
             }
             prefs[Keys.MAX_COMBO_EVER] = max(prefs[Keys.MAX_COMBO_EVER] ?: 0, maxCombo)
+            if (isEndless) {
+                val prevBest = prefs[Keys.ENDLESS_HIGH_SCORE] ?: 0
+                if (endlessScore > prevBest) {
+                    prefs[Keys.ENDLESS_HIGH_SCORE] = endlessScore
+                }
+                val prevWave = prefs[Keys.ENDLESS_BEST_WAVE] ?: 1
+                if (endlessWave > prevWave) {
+                    prefs[Keys.ENDLESS_BEST_WAVE] = endlessWave
+                }
+            }
             if (countGamePlayed) {
                 prefs[Keys.GAMES_PLAYED] = (prefs[Keys.GAMES_PLAYED] ?: 0) + 1
             }
@@ -272,6 +285,18 @@ class JungleBlastRepository(private val context: Context) {
 
     fun saveEndlessRunStateAsync(runJson: String?) {
         persistScope.launch { saveEndlessRunState(runJson) }
+    }
+
+    suspend fun resetProgressKeepSettings() {
+        context.jungleBlastGameDataStore.edit { prefs ->
+            val keepPack = prefs[Keys.SOUND_PACK_OVERRIDE]
+            val keepTutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false
+            prefs.clear()
+            if (keepPack != null) {
+                prefs[Keys.SOUND_PACK_OVERRIDE] = keepPack
+            }
+            prefs[Keys.TUTORIAL_SEEN] = keepTutorialSeen
+        }
     }
 
     suspend fun eraseAllSavedData() {

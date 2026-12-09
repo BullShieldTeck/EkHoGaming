@@ -113,6 +113,7 @@ fun JungleBlastGameHost(
                 canPlacePiece = { slot, col, row -> controller.canPlacePiece(slot, col, row) },
                 previewClearLines = { slot, col, row -> controller.previewClearLines(slot, col, row) },
                 onPlacePiece = { slot, col, row -> controller.placePiece(slot, col, row) },
+                onRotatePiece = { slot -> controller.rotatePiece(slot) },
                 onUseShuffle = { controller.useShuffle() },
                 onUseCocoBomb = { col, row -> controller.useCocoBomb(col, row) },
                 onTriggerLockedEnd = { controller.triggerEndIfLocked() },
@@ -137,14 +138,16 @@ fun JungleBlastGameHost(
             JungleBlastScreen.THEMES -> ThemesScreen(
                 activeTheme = activeTheme,
                 progress = progress,
-                customThemes = customThemes,
                 unlockAllThemes = sharedAudio.unlockAllThemes,
+                customThemes = customThemes,
                 statusBanner = themeBanner,
                 onDismissBanner = { controller.dismissThemeBanner() },
                 onSelectTheme = { controller.selectTheme(it) },
-                onCreateCustomTheme = { controller.startCreateCustomTheme() },
-                onEditCustomTheme = { controller.startEditCustomTheme(it) },
-                onDeleteCustomTheme = { controller.deleteCustomTheme(it) },
+                onCreateTheme = { controller.openNewThemeEditor() },
+                onEditTheme = { id -> controller.openEditThemeEditor(id) },
+                onDeleteTheme = { id -> controller.deleteCustomThemeById(id) },
+                onExportTheme = { spec, uri -> controller.exportCustomTheme(spec, uri) },
+                onImportTheme = { uri -> controller.importCustomTheme(uri) },
                 onBack = { controller.navigateTo(JungleBlastScreen.HOME) }
             )
 
@@ -164,7 +167,7 @@ fun JungleBlastGameHost(
             JungleBlastScreen.STATS_BADGES -> StatsBadgesScreen(
                 theme = activeTheme,
                 progress = progress,
-                bestStreakDays = sharedAudio.bestStreakDays,
+                sharedAudio = sharedAudio,
                 onBack = { controller.navigateTo(JungleBlastScreen.HOME) }
             )
 
@@ -199,6 +202,10 @@ fun JungleBlastGameHost(
 
             JungleBlastScreen.ABOUT -> AboutScreen(
                 theme = activeTheme,
+                appVersionName = bridge.appVersionName,
+                isCheckingUpdate = isCheckingUpdate,
+                onCheckUpdate = bridge.onCheckHubUpdates,
+                onOpenTutorial = { controller.openTutorial() },
                 onBack = { controller.navigateTo(JungleBlastScreen.HOME) }
             )
         }

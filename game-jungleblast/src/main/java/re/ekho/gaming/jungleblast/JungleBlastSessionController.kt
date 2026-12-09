@@ -171,6 +171,7 @@ class JungleBlastSessionController(
         val sfx = bridge.soundEngine
         when (event) {
             GameSoundEvent.BlockPlaced -> sfx.playBlockPlace()
+            GameSoundEvent.PieceRotated -> sfx.playPaddleHit()
             is GameSoundEvent.LinesCleared -> sfx.playBlockBlastClear(event.lines, event.combo)
             GameSoundEvent.GemCollected -> sfx.playPowerUp(isMalus = false)
             GameSoundEvent.BombBlast -> sfx.playExplosion()
@@ -310,6 +311,15 @@ class JungleBlastSessionController(
         return ok
     }
 
+    fun rotatePiece(slotIndex: Int): Boolean {
+        val ok = gameEngine.rotateTrayPiece(slotIndex)
+        if (ok) {
+            _snapshot.value = gameEngine.snapshot()
+            persistEndlessRunIfNeeded()
+        }
+        return ok
+    }
+
     fun useShuffle(): Boolean {
         val ok = gameEngine.useShuffle()
         if (ok) {
@@ -385,6 +395,15 @@ class JungleBlastSessionController(
         }
     }
 
+    fun openNewThemeEditor() {
+        startCreateCustomTheme()
+    }
+
+    fun openEditThemeEditor(themeId: String) {
+        _editingCustomTheme.value = bridge.customThemeStore.getById(themeId)
+        _currentScreen.value = JungleBlastScreen.THEME_EDITOR
+    }
+
     fun startCreateCustomTheme() {
         _editingCustomTheme.value = CustomThemeSpec()
         _currentScreen.value = JungleBlastScreen.THEME_EDITOR
@@ -393,6 +412,30 @@ class JungleBlastSessionController(
     fun startEditCustomTheme(spec: CustomThemeSpec) {
         _editingCustomTheme.value = spec
         _currentScreen.value = JungleBlastScreen.THEME_EDITOR
+    }
+
+    fun exportCustomTheme(spec: CustomThemeSpec, destUri: Uri) {
+        scope.launch {
+            val ok = bridge.customThemeStore.exportThemeToUri(spec, destUri)
+            _themeBanner.value = if (ok) {
+                "Thème « ${spec.name} » exporté."
+            } else {
+                "Impossible d'exporter le thème."
+            }
+        }
+    }
+
+    fun importCustomTheme(srcUri: Uri) {
+        scope.launch {
+            val imported = bridge.customThemeStore.importThemeFromUri(srcUri)
+            if (imported != null) {
+                repository.selectTheme(imported.id)
+                repository.markCustomThemeCreated()
+                _themeBanner.value = "Thème « ${imported.name} » importé et activé !"
+            } else {
+                _themeBanner.value = "Fichier de thème invalide."
+            }
+        }
     }
 
     fun saveCustomTheme(spec: CustomThemeSpec) {
@@ -449,7 +492,7 @@ class JungleBlastSessionController(
 
     fun resetProgress() {
         scope.launch {
-            repository.eraseAllSavedData()
+            repository.resetProgressKeepSettings()
             _themeBanner.value = "Progression JungleBlast réinitialisée."
         }
     }
@@ -471,10 +514,14 @@ class JungleBlastSessionController(
 
     private fun flushLiveStats(countGamePlayed: Boolean) {
         val delta = gameEngine.drainIncrementalStats()
+        val snap = gameEngine.snapshot()
+        val isEndless = snap.isEndlessMode
         if (delta.blocksPlaced == 0 && delta.linesCleared == 0 && delta.gemsCollected == 0 &&
-            delta.perfectClears == 0 && delta.bossesDefeated == 0 && !countGamePlayed
+            delta.perfectClears == 0 && delta.bossesDefeated == 0 && !isEndless && !countGamePlayed
         ) return
         scope.launch {
+            val before = repository.progressFlow.first()
+            val bestStreak = bridge.sharedAudio.value.bestStreakDays
             repository.recordIncrementalStats(
                 blocksPlaced = delta.blocksPlaced,
                 linesCleared = delta.linesCleared,
@@ -482,8 +529,13 @@ class JungleBlastSessionController(
                 perfectClears = delta.perfectClears,
                 maxCombo = delta.maxCombo,
                 bossesDefeated = delta.bossesDefeated,
+                isEndless = isEndless,
+                endlessScore = snap.score,
+                endlessWave = snap.endlessWave,
                 countGamePlayed = countGamePlayed
             )
+            val after = repository.progressFlow.first()
+            evaluateAndShowCelebration(before, after, bestStreak)
         }
     }
 

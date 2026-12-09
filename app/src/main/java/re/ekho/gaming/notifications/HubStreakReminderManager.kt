@@ -129,7 +129,7 @@ object HubStreakReminderManager {
             else -> "Série de $streak jours à protéger !"
         }
         val body = when {
-            isTest -> "Aperçu de votre rappel quotidien local pour vos jeux AstraStack & PrismBreak."
+            isTest -> "Aperçu de votre rappel quotidien local pour vos jeux EkHo Gaming."
             streak <= 1 -> "Lancez une partie rapide aujourd'hui pour démarrer votre série."
             else -> "Ne cassez pas votre suite de $streak jours consécutifs sur EkHo Gaming !"
         }

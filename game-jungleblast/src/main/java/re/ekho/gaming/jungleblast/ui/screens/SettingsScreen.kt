@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -27,20 +26,18 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -56,10 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import re.ekho.gaming.core.audio.MusicPackUiState
 import re.ekho.gaming.core.audio.MusicPlaybackState
 import re.ekho.gaming.core.hub.HubSharedAudioState
@@ -70,14 +67,13 @@ import re.ekho.gaming.core.ui.theme.DangerRed
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.jungleblast.data.JungleBlastProgress
-import java.util.Locale
 
 @Composable
 fun SettingsScreen(
     theme: GameTheme,
     progress: JungleBlastProgress,
     sharedAudio: HubSharedAudioState = HubSharedAudioState(),
-    appVersionName: String = "1.5.0",
+    appVersionName: String = "1.5.1",
     musicState: MusicPlaybackState = MusicPlaybackState(),
     musicPackState: MusicPackUiState = MusicPackUiState.NotInstalled(bundledCount = 15),
     isCheckingUpdate: Boolean = false,
@@ -88,14 +84,14 @@ fun SettingsScreen(
     onSetMusicVolume: (Float) -> Unit = {},
     onSetSoundVolume: (Float) -> Unit = {},
     onPreviewSfxVolume: () -> Unit = {},
+    onDownloadMusicPack: () -> Unit = {},
+    onCancelMusicPackDownload: () -> Unit = {},
+    onDeleteMusicPack: () -> Unit = {},
     onToggleHaptics: () -> Unit,
     onToggleScreenShake: () -> Unit,
     onSetUnlockAllThemes: (Boolean) -> Unit,
     onSetSoundPackOverride: (SoundTimbre?) -> Unit,
     onPreviewSound: (SoundTimbre) -> Unit,
-    onDownloadMusicPack: () -> Unit = {},
-    onCancelMusicPackDownload: () -> Unit = {},
-    onDeleteMusicPack: () -> Unit = {},
     onOpenTutorial: () -> Unit = {},
     onCheckUpdate: () -> Unit = {},
     onResetProgress: () -> Unit,
@@ -118,188 +114,161 @@ fun SettingsScreen(
                 .align(Alignment.Center)
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)
         ) {
-            Text("PARAMÈTRES JUNGLEBLAST", style = MaterialTheme.typography.headlineMedium, color = theme.textPrimary)
+            Text("RÉGLAGES", style = MaterialTheme.typography.headlineMedium, color = theme.textPrimary)
             Spacer(modifier = Modifier.height(10.dp))
 
             Column(
                 modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SettingsCard(theme = theme) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = theme.accentSecondary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Audio & Musique Open Lo-Fi", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
-                    }
+                // Audio & Shared Music
+                SettingsCard(theme) {
+                    Text("Audio & Musique Open Lo-Fi", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (sharedAudio.musicEnabled) musicState.currentTrackTitle.ifBlank { "Open Lo-Fi" } else "Musique coupée",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = theme.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text("${musicState.totalTracks} pistes disponibles", style = MaterialTheme.typography.bodySmall, color = theme.textSecondary)
+
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = theme.accentSecondary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (sharedAudio.musicEnabled) musicState.currentTrackTitle else "Musique coupée",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = theme.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onPreviousMusic, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = null, tint = theme.textPrimary)
                         }
-                        IconButton(onClick = onPreviousMusic) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Précédente", tint = theme.textPrimary)
-                        }
-                        IconButton(onClick = onToggleMusic) {
+                        IconButton(onClick = onToggleMusic, modifier = Modifier.size(34.dp)) {
                             Icon(
                                 imageVector = if (sharedAudio.musicEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                                contentDescription = "Musique",
-                                tint = if (sharedAudio.musicEnabled) theme.accentSecondary else theme.textSecondary
+                                contentDescription = null,
+                                tint = theme.accentSecondary
                             )
                         }
-                        IconButton(onClick = onNextMusic) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Suivante", tint = theme.textPrimary)
+                        IconButton(onClick = onNextMusic, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = theme.textPrimary)
                         }
                     }
 
                     Text("Volume musique : ${(sharedAudio.musicVolume * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = theme.textSecondary)
                     Slider(
-                        value = sharedAudio.musicVolume.coerceIn(0f, 1f),
+                        value = sharedAudio.musicVolume,
                         onValueChange = onSetMusicVolume,
                         colors = SliderDefaults.colors(thumbColor = theme.accentSecondary, activeTrackColor = theme.accentSecondary)
                     )
 
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SfxIcon(enabled = sharedAudio.soundEnabled, tint = theme.accentPrimary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Volume bruitages : ${(sharedAudio.soundVolume * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = theme.textSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SfxIcon(enabled = sharedAudio.soundEnabled, tint = theme.accentPrimary, contentDescription = "Bruitages", modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Bruitages (${(sharedAudio.soundVolume * 100).toInt()}%)", color = theme.textPrimary, fontWeight = FontWeight.Medium)
+                        }
+                        Switch(
+                            checked = sharedAudio.soundEnabled,
+                            onCheckedChange = { onToggleSound() },
+                            colors = SwitchDefaults.colors(checkedThumbColor = theme.accentPrimary, checkedTrackColor = theme.accentPrimary.copy(alpha = 0.4f))
+                        )
                     }
                     Slider(
-                        value = sharedAudio.soundVolume.coerceIn(0f, 1f),
+                        value = sharedAudio.soundVolume,
                         onValueChange = onSetSoundVolume,
                         onValueChangeFinished = onPreviewSfxVolume,
                         colors = SliderDefaults.colors(thumbColor = theme.accentPrimary, activeTrackColor = theme.accentPrimary)
                     )
 
-                    SwitchRow("Effets sonores", sharedAudio.soundEnabled, theme, onToggleSound)
-                    SwitchRow("Vibrations haptiques", sharedAudio.hapticsEnabled, theme, onToggleHaptics)
-                    SwitchRow("Secousses d'impact", sharedAudio.screenShakeEnabled, theme, onToggleScreenShake)
-                }
-
-                SettingsCard(theme = theme) {
-                    Text("Pack Lo-Fi complet partagé", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    when (val pack = musicPackState) {
+                    // Shared Open Lo-Fi Pack Management
+                    when (musicPackState) {
                         is MusicPackUiState.NotInstalled -> {
-                            Text("15 pistes incluses. Téléchargez le pack complet pour varier encore plus vos parties (~${pack.estimatedSizeMb} Mo).", style = MaterialTheme.typography.bodySmall, color = theme.textSecondary)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = onDownloadMusicPack,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = theme.accentSecondary, contentColor = theme.onAccentPrimary)
-                            ) {
+                            OutlinedButton(onClick = onDownloadMusicPack, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Télécharger le pack complet (${pack.extraAvailableCount} pistes)")
+                                Text("Télécharger pack Lo-Fi complet (+${musicPackState.extraAvailableCount} pistes)")
                             }
                         }
                         is MusicPackUiState.Downloading -> {
-                            val mbDone = String.format(Locale.FRANCE, "%.1f", pack.downloadedBytes / (1024f * 1024f))
-                            val mbTotal = if (pack.totalBytes > 0L) String.format(Locale.FRANCE, " / %.1f Mo", pack.totalBytes / (1024f * 1024f)) else ""
-                            Text("${pack.phase} ($mbDone$mbTotal)", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            val p = pack.progress
-                            if (p != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(musicPackState.phase, style = MaterialTheme.typography.bodySmall, color = theme.accentSecondary)
                                 LinearProgressIndicator(
-                                    progress = { p.coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                                    color = theme.accentSecondary
+                                    progress = { musicPackState.progress ?: 0.5f },
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
                                 )
-                            } else {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                                    color = theme.accentSecondary
-                                )
+                                TextButton(onClick = onCancelMusicPackDownload) { Text("Annuler", color = DangerRed) }
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            TextButton(onClick = onCancelMusicPackDownload) { Text("Annuler", color = DangerRed) }
                         }
                         is MusicPackUiState.Installed -> {
-                            val mb = String.format(Locale.FRANCE, "%.1f Mo", pack.diskSizeBytes / (1024f * 1024f))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = theme.accentSecondary, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Pack complet installé (${pack.extraCount} pistes • $mb)", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(onClick = { showDeletePackConfirm = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = DangerRed, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Supprimer le pack étendu", color = DangerRed)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = theme.positiveAccent, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("${musicPackState.bundledCount + musicPackState.extraCount} pistes installées", style = MaterialTheme.typography.bodySmall, color = theme.textPrimary)
+                                }
+                                TextButton(onClick = { showDeletePackConfirm = true }) { Text("Supprimer pack", color = DangerRed) }
                             }
                         }
                         is MusicPackUiState.Error -> {
-                            Text("Erreur : ${pack.message}", style = MaterialTheme.typography.bodySmall, color = DangerRed)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Button(onClick = onDownloadMusicPack) { Text("Réessayer") }
+                            Text(musicPackState.message, style = MaterialTheme.typography.bodySmall, color = DangerRed)
+                            TextButton(onClick = onDownloadMusicPack) { Text("Réessayer", color = theme.accentPrimary) }
                         }
                     }
                 }
 
-                SettingsCard(theme = theme) {
-                    Text("Timbre sonore & Thèmes", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { onSetSoundPackOverride(null) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (progress.soundPackOverride == null) theme.accentPrimary else theme.cardBorder)
-                    ) {
-                        Text("Suivre le thème actif (${theme.soundTimbre.displayName})", color = if (progress.soundPackOverride == null) theme.accentPrimary else theme.textPrimary)
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SoundTimbre.entries.take(3).forEach { timbre ->
-                            val selected = progress.soundPackOverride == timbre
-                            OutlinedButton(
-                                onClick = {
-                                    onSetSoundPackOverride(timbre)
-                                    onPreviewSound(timbre)
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                border = BorderStroke(1.dp, if (selected) theme.accentPrimary else theme.cardBorder)
-                            ) {
-                                Text(timbre.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = if (selected) theme.accentPrimary else theme.textPrimary)
-                            }
-                        }
-                    }
+                // Haptics, Screen Shake & Sandbox
+                SettingsCard(theme) {
+                    Text("Sensations & Thèmes", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SoundTimbre.entries.drop(3).forEach { timbre ->
-                            val selected = progress.soundPackOverride == timbre
-                            OutlinedButton(
-                                onClick = {
-                                    onSetSoundPackOverride(timbre)
-                                    onPreviewSound(timbre)
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                border = BorderStroke(1.dp, if (selected) theme.accentPrimary else theme.cardBorder)
-                            ) {
-                                Text(timbre.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = if (selected) theme.accentPrimary else theme.textPrimary)
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SwitchRow("Débloquer tous les thèmes", sharedAudio.unlockAllThemes, theme) {
+                    SwitchRow("Vibrations haptiques", sharedAudio.hapticsEnabled, theme, onToggleHaptics)
+                    SwitchRow("Secousses d'écran", sharedAudio.screenShakeEnabled, theme, onToggleScreenShake)
+                    SwitchRow("Débloquer tous les thèmes (Sandbox)", sharedAudio.unlockAllThemes, theme) {
                         onSetUnlockAllThemes(!sharedAudio.unlockAllThemes)
                     }
                 }
 
-                SettingsCard(theme = theme) {
-                    Text("Aide, Mises à jour & Données", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Sound Timbre override
+                SettingsCard(theme) {
+                    Text("Pack sonore JungleBlast", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(onClick = { onSetSoundPackOverride(null) }) {
+                        Text(
+                            text = if (progress.soundPackOverride == null) "✓ Automatique (suit le thème)" else "Revenir au mode automatique",
+                            color = theme.accentPrimary
+                        )
+                    }
+                    SoundTimbre.entries.forEach { timbre ->
+                        val selected = progress.soundPackOverride == timbre
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = timbre.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) theme.accentPrimary else theme.textPrimary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton(onClick = { onPreviewSound(timbre) }) { Text("Tester", fontSize = 12.sp) }
+                                TextButton(onClick = { onSetSoundPackOverride(timbre) }) {
+                                    Text(if (selected) "Actif" else "Choisir", fontSize = 12.sp, color = theme.accentSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Maintenance & Help
+                SettingsCard(theme) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = onOpenTutorial, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
@@ -342,7 +311,9 @@ fun SettingsScreen(
                     TextButton(onClick = {
                         onResetProgress()
                         showResetConfirm = false
-                    }) { Text("Effacer", color = DangerRed, fontWeight = FontWeight.Bold) }
+                    }) {
+                        Text("Effacer", color = DangerRed, fontWeight = FontWeight.Bold)
+                    }
                 },
                 dismissButton = {
                     TextButton(onClick = { showResetConfirm = false }) { Text("Annuler", color = theme.accentPrimary) }
@@ -360,7 +331,9 @@ fun SettingsScreen(
                     TextButton(onClick = {
                         onDeleteMusicPack()
                         showDeletePackConfirm = false
-                    }) { Text("Supprimer", color = DangerRed, fontWeight = FontWeight.Bold) }
+                    }) {
+                        Text("Supprimer", color = DangerRed, fontWeight = FontWeight.Bold)
+                    }
                 },
                 dismissButton = {
                     TextButton(onClick = { showDeletePackConfirm = false }) { Text("Annuler", color = theme.accentPrimary) }

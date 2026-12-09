@@ -50,4 +50,40 @@ object BlockShapes {
     private val byIdMap: Map<String, BlockShapeDef> = catalog.associateBy { it.id }
 
     fun byId(id: String): BlockShapeDef? = byIdMap[id]
+
+    fun rotateCellsClockwise(cells: List<Pair<Int, Int>>): List<Pair<Int, Int>> {
+        if (cells.isEmpty()) return emptyList()
+        val height = (cells.maxOfOrNull { it.second } ?: 0) + 1
+        val rotated = cells.map { (c, r) -> (height - 1 - r) to c }
+        val minC = rotated.minOf { it.first }
+        val minR = rotated.minOf { it.second }
+        return rotated
+            .map { (c, r) -> (c - minC) to (r - minR) }
+            .sortedWith(compareBy({ it.second }, { it.first }))
+    }
+
+    fun rotateCells(cells: List<Pair<Int, Int>>, steps: Int): List<Pair<Int, Int>> {
+        var current = cells
+        val norm = ((steps % 4) + 4) % 4
+        repeat(norm) {
+            current = rotateCellsClockwise(current)
+        }
+        return current
+    }
+
+    fun allDistinctRotations(cells: List<Pair<Int, Int>>): List<List<Pair<Int, Int>>> {
+        val unique = LinkedHashMap<String, List<Pair<Int, Int>>>()
+        var current = cells
+        repeat(4) {
+            val minC = current.minOfOrNull { it.first } ?: 0
+            val minR = current.minOfOrNull { it.second } ?: 0
+            val normalized = current
+                .map { (c, r) -> (c - minC) to (r - minR) }
+                .sortedWith(compareBy({ it.second }, { it.first }))
+            val key = normalized.joinToString(";") { "${it.first},${it.second}" }
+            unique.putIfAbsent(key, normalized)
+            current = rotateCellsClockwise(normalized)
+        }
+        return unique.values.toList()
+    }
 }

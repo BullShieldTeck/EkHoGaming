@@ -253,7 +253,31 @@ class GameEngine(
     }
 
     fun hasAnyValidTrayPlacement(): Boolean =
+        tray.any { piece ->
+            piece != null && !piece.placed &&
+                BlockShapes.allDistinctRotations(piece.cells).any { rotated -> canShapeFitAnywhere(rotated) }
+        }
+
+    fun hasAnyUnrotatedTrayPlacement(): Boolean =
         tray.any { it != null && !it.placed && canShapeFitAnywhere(it.cells) }
+
+    fun rotateTrayPiece(slotIndex: Int): Boolean {
+        if (status != GameStatus.PLAYING) return false
+        val piece = tray.getOrNull(slotIndex) ?: return false
+        if (piece.placed || !piece.isRotatable) return false
+        val rotatedCells = BlockShapes.rotateCellsClockwise(piece.cells)
+        val width = (rotatedCells.maxOfOrNull { it.first } ?: 0) + 1
+        val height = (rotatedCells.maxOfOrNull { it.second } ?: 0) + 1
+        tray[slotIndex] = piece.copy(
+            cells = rotatedCells,
+            width = width,
+            height = height,
+            rotationSteps = (piece.rotationSteps + 1) % 4
+        )
+        onHapticLight()
+        onSoundEvent(GameSoundEvent.PieceRotated)
+        return true
+    }
 
     fun previewClearLines(slotIndex: Int, anchorCol: Int, anchorRow: Int): Pair<Set<Int>, Set<Int>> {
         val piece = tray.getOrNull(slotIndex) ?: return emptySet<Int>() to emptySet()
@@ -603,14 +627,9 @@ class GameEngine(
 
         for (i in 0..2) {
             val shape = pickWeightedShape(pool)
-            tray[i] = TrayPieceState(
-                uid = pieceUidSeq++,
-                shapeId = shape.id,
-                cells = shape.cells,
-                width = shape.width,
-                height = shape.height,
-                colorIndex = rnd.nextInt(5),
-                placed = false
+            tray[i] = buildTrayPiece(
+                shape = shape,
+                colorIndex = rnd.nextInt(5)
             )
         }
 
@@ -620,17 +639,36 @@ class GameEngine(
             val fittingShapes = BlockShapes.catalog.filter { canShapeFitAnywhere(it.cells) }
             if (fittingShapes.isNotEmpty()) {
                 val rescued = fittingShapes[rnd.nextInt(fittingShapes.size)]
-                tray[0] = TrayPieceState(
-                    uid = pieceUidSeq++,
-                    shapeId = rescued.id,
-                    cells = rescued.cells,
-                    width = rescued.width,
-                    height = rescued.height,
-                    colorIndex = rnd.nextInt(5),
-                    placed = false
+                tray[0] = buildTrayPiece(
+                    shape = rescued,
+                    colorIndex = rnd.nextInt(5)
                 )
             }
         }
+    }
+
+    private fun buildTrayPiece(
+        shape: BlockShapeDef,
+        colorIndex: Int,
+        rotationSteps: Int = 0,
+        placed: Boolean = false
+    ): TrayPieceState {
+        val normSteps = ((rotationSteps % 4) + 4) % 4
+        val rotatedCells = BlockShapes.rotateCells(shape.cells, normSteps)
+        val width = (rotatedCells.maxOfOrNull { it.first } ?: 0) + 1
+        val height = (rotatedCells.maxOfOrNull { it.second } ?: 0) + 1
+        val canRotate = BlockShapes.allDistinctRotations(rotatedCells).size > 1
+        return TrayPieceState(
+            uid = pieceUidSeq++,
+            shapeId = shape.id,
+            cells = rotatedCells,
+            width = width,
+            height = height,
+            colorIndex = colorIndex,
+            placed = placed,
+            rotationSteps = normSteps,
+            isRotatable = canRotate
+        )
     }
 
     private fun pickWeightedShape(pool: List<BlockShapeDef>): BlockShapeDef {
@@ -705,6 +743,7 @@ class GameEngine(
                         put("shapeId", piece.shapeId)
                         put("colorIndex", piece.colorIndex)
                         put("placed", piece.placed)
+                        put("rotationSteps", piece.rotationSteps)
                     }
                 )
             }
@@ -772,13 +811,10 @@ class GameEngine(
                 val obj = trayArr.optJSONObject(i)
                 val shapeDef = obj?.let { BlockShapes.byId(it.optString("shapeId", "")) }
                 if (shapeDef != null && obj != null) {
-                    tray[i] = TrayPieceState(
-                        uid = pieceUidSeq++,
-                        shapeId = shapeDef.id,
-                        cells = shapeDef.cells,
-                        width = shapeDef.width,
-                        height = shapeDef.height,
+                    tray[i] = buildTrayPiece(
+                        shape = shapeDef,
                         colorIndex = obj.optInt("colorIndex", i).coerceIn(0, 4),
+                        rotationSteps = obj.optInt("rotationSteps", 0),
                         placed = obj.optBoolean("placed", false)
                     )
                 }
@@ -787,7 +823,7 @@ class GameEngine(
             dealFreshTray()
         }
 
-        status = GameStatus.PAUSED
+        status = GameStatus.PLAYING
         return true
     }
 
@@ -808,40 +844,45 @@ class GameEngine(
         return delta
     }
 
-    fun snapshot(): GameRenderSnapshot = GameRenderSnapshot(
-        boardSize = BOARD_SIZE,
-        grid = List(BOARD_SIZE) { r -> List(BOARD_SIZE) { c -> grid[r][c] } },
-        tray = tray.filterNotNull(),
-        score = score,
-        bestScore = bestScore,
-        comboStreak = comboStreak,
-        maxComboRun = maxComboRun,
-        blocksPlacedRun = blocksPlacedRun,
-        linesClearedRun = linesClearedRun,
-        gemsCollectedRun = gemsCollectedRun,
-        perfectClearsRun = perfectClearsRun,
-        bossHp = bossHp,
-        bossMaxHp = bossMaxHp,
-        shuffleCharges = shuffleCharges,
-        bombCharges = bombCharges,
-        hasAnyValidPlacement = hasAnyValidTrayPlacement(),
-        isEndlessMode = isEndlessMode,
-        endlessWave = endlessWave,
-        status = status,
-        starsEarned = starsEarned,
-        shakeIntensity = shakeIntensity,
-        particles = particles.map {
-            ParticleState(it.x, it.y, it.vx, it.vy, it.radius, it.color, (it.life / it.maxLife).coerceIn(0f, 1f), it.life, it.maxLife)
-        },
-        shockwaves = shockwaves.map {
-            ShockwaveState(it.x, it.y, it.radius, it.maxRadius, it.color, (it.life / it.maxLife).coerceIn(0f, 1f))
-        },
-        popups = popups.map {
-            FloatingPopupState(it.x, it.y, it.text, it.color, (it.life / it.maxLife).coerceIn(0f, 1f))
-        },
-        levelMeta = currentLevelMeta,
-        theme = theme
-    )
+    fun snapshot(): GameRenderSnapshot {
+        val anyValid = hasAnyValidTrayPlacement()
+        val needsRot = anyValid && !hasAnyUnrotatedTrayPlacement()
+        return GameRenderSnapshot(
+            boardSize = BOARD_SIZE,
+            grid = List(BOARD_SIZE) { r -> List(BOARD_SIZE) { c -> grid[r][c] } },
+            tray = tray.filterNotNull(),
+            score = score,
+            bestScore = bestScore,
+            comboStreak = comboStreak,
+            maxComboRun = maxComboRun,
+            blocksPlacedRun = blocksPlacedRun,
+            linesClearedRun = linesClearedRun,
+            gemsCollectedRun = gemsCollectedRun,
+            perfectClearsRun = perfectClearsRun,
+            bossHp = bossHp,
+            bossMaxHp = bossMaxHp,
+            shuffleCharges = shuffleCharges,
+            bombCharges = bombCharges,
+            hasAnyValidPlacement = anyValid,
+            needsRotationToFit = needsRot,
+            isEndlessMode = isEndlessMode,
+            endlessWave = endlessWave,
+            status = status,
+            starsEarned = starsEarned,
+            shakeIntensity = shakeIntensity,
+            particles = particles.map {
+                ParticleState(it.x, it.y, it.vx, it.vy, it.radius, it.color, (it.life / it.maxLife).coerceIn(0f, 1f), it.life, it.maxLife)
+            },
+            shockwaves = shockwaves.map {
+                ShockwaveState(it.x, it.y, it.radius, it.maxRadius, it.color, (it.life / it.maxLife).coerceIn(0f, 1f))
+            },
+            popups = popups.map {
+                FloatingPopupState(it.x, it.y, it.text, it.color, (it.life / it.maxLife).coerceIn(0f, 1f))
+            },
+            levelMeta = currentLevelMeta,
+            theme = theme
+        )
+    }
 
     data class IncrementalStatsDelta(
         val blocksPlaced: Int,

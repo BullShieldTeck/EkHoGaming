@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import re.ekho.gaming.core.hub.HubSharedAudioState
 import re.ekho.gaming.core.ui.components.AnimatedThemeBackground
 import re.ekho.gaming.core.ui.components.ErgonomicBottomBackBar
 import re.ekho.gaming.core.ui.components.GamingBadgeEmblem
@@ -51,11 +52,11 @@ import re.ekho.gaming.jungleblast.data.JungleBlastProgress
 fun StatsBadgesScreen(
     theme: GameTheme,
     progress: JungleBlastProgress,
-    bestStreakDays: Int,
+    sharedAudio: HubSharedAudioState,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    val unlockedSet = BadgeCatalog.unlockedIds(progress, bestStreakDays)
+    val unlockedSet = BadgeCatalog.unlockedIds(progress, sharedAudio.bestStreakDays)
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedThemeBackground(theme = theme)
@@ -117,51 +118,45 @@ fun StatsBadgesScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val statCards = listOf(
+                Triple("Étoiles Campagne", "${progress.totalStars} / 360 ★", theme.highlightGold),
+                Triple("Niveaux débloqués", "${progress.highestUnlockedLevel} / 120", theme.accentPrimary),
+                Triple("Record Infini", "${progress.endlessHighScore}", theme.accentSecondary),
+                Triple("Meilleure vague", "Vague ${progress.endlessBestWave}", theme.accentPrimary),
+                Triple("Lignes effacées", "${progress.totalLinesCleared}", theme.accentSecondary),
+                Triple("Gemmes libérées", "${progress.totalGemsCollected}", theme.positiveAccent),
+                Triple("Gardiens vaincus", "${progress.bossesDefeated} / 12", theme.highlightGold),
+                Triple("Meilleur Combo", "x${progress.maxComboEver}", theme.accentPrimary)
+            )
+
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = 152.dp),
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
+                contentPadding = PaddingValues(bottom = 10.dp)
             ) {
-                item(span = { GridItemSpan(2) }) {
+                items(statCards) { (label, valText, accent) ->
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = theme.surfaceCard,
                         border = BorderStroke(1.dp, theme.cardBorder)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                StatPair("Étoiles Campagne", "${progress.totalStars} / 360", theme)
-                                StatPair("Niveaux débloqués", "${progress.highestUnlockedLevel} / 120", theme)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                StatPair("Record Infini", "${progress.endlessHighScore}", theme)
-                                StatPair("Meilleure vague", "Vague ${progress.endlessBestWave}", theme)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                StatPair("Lignes complétées", "${progress.totalLinesCleared}", theme)
-                                StatPair("Gemmes récoltées", "${progress.totalGemsCollected}", theme)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                StatPair("Max Combo / Parfaits", "x${progress.maxComboEver} • ${progress.perfectClears}", theme)
-                                StatPair("Meilleure série", "$bestStreakDays j", theme)
-                            }
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = theme.textSecondary)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(valText, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
 
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
                 items(BadgeCatalog.all, key = { it.id }) { badge ->
-                    BadgeCard(
-                        badge = badge,
-                        unlocked = badge.id in unlockedSet,
-                        progressText = badge.progressText(progress, bestStreakDays),
-                        theme = theme
-                    )
+                    val unlocked = badge.id in unlockedSet
+                    BadgeCard(badge, unlocked, progress, sharedAudio.bestStreakDays, theme)
                 }
             }
 
@@ -172,52 +167,65 @@ fun StatsBadgesScreen(
 }
 
 @Composable
-private fun StatPair(label: String, value: String, theme: GameTheme) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = theme.textSecondary)
-        Text(value, style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
 private fun BadgeCard(
     badge: GameBadge,
     unlocked: Boolean,
-    progressText: String,
+    progress: JungleBlastProgress,
+    bestStreakDays: Int,
     theme: GameTheme
 ) {
-    val tierColor = badge.tier.borderColor
+    val tierColor = when {
+        !unlocked -> theme.textSecondary.copy(alpha = 0.45f)
+        badge.tier.name == "PRISM" -> theme.accentPrimary
+        badge.tier.name == "GOLD" -> theme.highlightGold
+        badge.tier.name == "SILVER" -> Color(0xFFCBD5E1)
+        else -> Color(0xFFD97706)
+    }
+
     Surface(
-        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = if (unlocked) theme.surfaceCard else theme.surfaceCard.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, if (unlocked) tierColor.copy(alpha = 0.8f) else theme.cardBorder.copy(alpha = 0.45f))
+        border = BorderStroke(1.1.dp, if (unlocked) tierColor.copy(alpha = 0.65f) else theme.cardBorder)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(contentAlignment = Alignment.TopEnd) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 GamingBadgeEmblem(
                     iconKind = badge.iconKind,
                     tier = badge.tier,
                     unlocked = unlocked,
-                    size = 48.dp
+                    size = 42.dp
                 )
-                if (unlocked) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = tierColor, modifier = Modifier.size(16.dp))
-                } else {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = theme.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
-                }
+                Icon(
+                    imageVector = if (unlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = if (unlocked) theme.positiveAccent else theme.textSecondary.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
-            Text(badge.title, style = MaterialTheme.typography.labelLarge, color = theme.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(badge.description, style = MaterialTheme.typography.bodySmall, color = theme.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                text = if (unlocked) "Débloqué" else progressText,
+                text = badge.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (unlocked) theme.textPrimary else theme.textSecondary,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = badge.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = theme.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = badge.progressText(progress, bestStreakDays),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (unlocked) tierColor else theme.accentSecondary,
-                fontWeight = FontWeight.SemiBold
+                color = if (unlocked) tierColor else theme.textSecondary,
+                fontWeight = FontWeight.Bold
             )
         }
     }

@@ -554,4 +554,34 @@ class HubUnitTest {
         )
         assertEquals(customOrder, hubRepository.hubStateFlow.first().gameOrder)
     }
+
+    @Test
+    fun jungleBlastStatsContributeToGlobalLeaderboardSummary() = runTest {
+        jungleBlastRepository.recordCampaignVictory(
+            levelNumber = 1,
+            starsEarned = 3,
+            score = 4100,
+            blocksPlaced = 10,
+            linesCleared = 4,
+            gemsCollected = 4,
+            maxCombo = 2,
+            perfectClears = 1,
+            isBoss = false
+        )
+        jungleBlastRepository.recordEndlessRun(
+            score = 12_400,
+            wave = 6,
+            blocksPlaced = 40,
+            linesCleared = 18,
+            gemsCollected = 7,
+            maxCombo = 4,
+            perfectClears = 1
+        )
+        val summary = jungleBlastRepository.progressFlow.first().toSummaryStats(bestStreakDays = 3)
+        assertEquals(3, summary.totalStars)
+        assertEquals(4100, summary.campaignScoreSum)
+        assertEquals(12_400, summary.endlessHighScore)
+        assertEquals(6, summary.endlessBestWave)
+        assertTrue(summary.unlockedBadges >= 2)
+    }
 }

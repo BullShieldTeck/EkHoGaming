@@ -1,21 +1,28 @@
 package re.ekho.gaming.jungleblast.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -31,42 +38,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import re.ekho.gaming.core.ui.theme.GameTheme
 
-private data class TutorialStep(
+private data class TutorialSlide(
+    val icon: ImageVector,
     val title: String,
-    val body: String,
-    val tip: String,
-    val icon: ImageVector
+    val body: String
 )
 
-private val tutorialSteps = listOf(
-    TutorialStep(
-        title = "Glissez les blocs sur la grille 8×8",
-        body = "Prenez une pièce dans le plateau du bas et posez-la où vous voulez sur la grille. Aucune gravité : les blocs restent exactement là où vous les placez !",
-        tip = "Astuce : gardez toujours un espace 3×3 libre pour les gros carrés.",
-        icon = Icons.Rounded.TouchApp
+private val TutorialSlides = listOf(
+    TutorialSlide(
+        icon = Icons.Rounded.RotateRight,
+        title = "Glisser & Pivoter sur la grille 8×8",
+        body = "Imbriquez vos 3 pièces de la canopée sans gravité :\n• Touchez une pièce en bas pour la pivoter de 90° à votre guise.\n• Glissez-la pour compléter des lignes ou colonnes complètes.\n• Vider toute la grille offre +1 200 pts et 1 Tableau Parfait !"
     ),
-    TutorialStep(
-        title = "Complétez lignes & colonnes",
-        body = "Dès qu'une ligne horizontale ou une colonne verticale est pleine, elle explose ! Enchaîner plusieurs lignes d'un coup ou d'affilée multiplie votre Combo.",
-        tip = "Vider toute la grille offre +1 200 pts et 1 Tableau Parfait !",
-        icon = Icons.Rounded.GridView
+    TutorialSlide(
+        icon = Icons.Rounded.Star,
+        title = "Comment gagner 3 étoiles ★",
+        body = "• 3★ : remplissez l'objectif et dépassez le palier 3★ grâce aux combos en croix.\n• 2★ : dépassez le palier 2★ en fin de niveau.\n• 1★ : niveau réussi (En Infini, votre partie est sauvegardée à tout moment)."
     ),
-    TutorialStep(
-        title = "Gemmes, Bombes Reliques & Boss",
-        body = "Explosez les gemmes d'émeraude et les bombes dorées (zone 3×3) prises dans une ligne. En niveau Boss (niveaux 10, 20…), chaque ligne complétée frappe le Gardien.",
-        tip = "Deux jokers sont disponibles : Mélanger le plateau ou Bombe Coco 3×3.",
-        icon = Icons.Rounded.AutoAwesome
+    TutorialSlide(
+        icon = Icons.Rounded.AutoAwesome,
+        title = "Gemmes, Boss & Jokers",
+        body = "• Complétez une ligne traversant une gemme d'émeraude pour la récolter.\n• Les Bombes Reliques dorées explosent sur 3×3 cases dans une ligne.\n• Deux jokers aident en cas de besoin : Mélanger le plateau ou Bombe Coco 3×3.\n• Tous les 10 niveaux, chaque ligne complétée frappe le Gardien Boss !"
     ),
-    TutorialStep(
-        title = "Campagne 3★ & Infini sauvegardé",
-        body = "Réussissez l'objectif du niveau pour débloquer le suivant et visez les 3 étoiles pour débloquer les thèmes. En Mode Infini, votre partie en cours est sauvegardée si vous quittez !",
-        tip = "Bonne exploration dans la Canopée !",
-        icon = Icons.Rounded.LocalFireDepartment
+    TutorialSlide(
+        icon = Icons.Rounded.MusicNote,
+        title = "Thèmes & Musique Lo-Fi",
+        body = "Vos étoiles débloquent 15 thèmes visuels dont Material You, plus l'éditeur de thèmes personnalisés.\nLe lecteur Open Lo-Fi reste partagé avec tout le Hub EkHo Gaming."
     )
 )
 
@@ -75,90 +83,154 @@ fun QuickTutorialDialog(
     theme: GameTheme,
     onFinish: () -> Unit
 ) {
-    var stepIndex by remember { mutableIntStateOf(0) }
-    val step = tutorialSteps[stepIndex]
+    var step by remember { mutableIntStateOf(0) }
+    val slide = TutorialSlides[step]
+    val accent = when (step) {
+        1 -> theme.highlightGold
+        2 -> theme.accentSecondary
+        else -> theme.accentPrimary
+    }
 
-    AlertDialog(
-        onDismissRequest = onFinish,
-        containerColor = theme.surfaceCard,
-        titleContentColor = theme.textPrimary,
-        textContentColor = theme.textSecondary,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Dialog(onDismissRequest = onFinish) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .testTag("quick_tutorial_dialog"),
+            shape = RoundedCornerShape(24.dp),
+            color = theme.surfaceElevated,
+            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.7f))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    imageVector = step.icon,
-                    contentDescription = null,
-                    tint = theme.accentPrimary,
-                    modifier = Modifier.size(26.dp)
-                )
-                Column {
-                    Text(
-                        text = "GUIDE JUNGLEBLAST (${stepIndex + 1}/${tutorialSteps.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = theme.accentSecondary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = step.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = theme.textPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = step.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = theme.textPrimary
-                )
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = theme.bgTop.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, theme.accentPrimary.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = step.tip,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = theme.accentSecondary,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (stepIndex > 0) {
-                    OutlinedButton(onClick = { stepIndex-- }) {
-                        Text("Précédent")
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = accent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = "Tutoriel • ${step + 1}/${TutorialSlides.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    TextButton(
+                        onClick = onFinish,
+                        modifier = Modifier.testTag("tutorial_skip_button")
+                    ) {
+                        Text("Passer", color = theme.textSecondary)
                     }
                 }
-                Button(
-                    onClick = {
-                        if (stepIndex < tutorialSteps.lastIndex) stepIndex++ else onFinish()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = theme.accentPrimary,
-                        contentColor = theme.onAccentPrimary
-                    )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        if (stepIndex < tutorialSteps.lastIndex) "Suivant" else "C'est parti !",
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = slide.icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(34.dp)
                     )
                 }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onFinish) {
-                Text("Passer", color = theme.textSecondary)
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = slide.title,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 20.sp),
+                    color = theme.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = slide.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = theme.textSecondary,
+                    lineHeight = 20.sp
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TutorialSlides.indices.forEach { idx ->
+                        val active = idx == step
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (active) 22.dp else 8.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (active) theme.accentPrimary else theme.textSecondary.copy(alpha = 0.3f)
+                                )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (step > 0) {
+                        OutlinedButton(
+                            onClick = { step = (step - 1).coerceAtLeast(0) },
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, theme.cardBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Précédent", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    val isLast = step == TutorialSlides.lastIndex
+                    Button(
+                        onClick = { if (isLast) onFinish() else step++ },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = theme.accentPrimary,
+                            contentColor = theme.onAccentPrimary
+                        )
+                    ) {
+                        Text(
+                            text = if (isLast) "C'est parti !" else "Suivant",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (!isLast) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
             }
         }
-    )
+    }
 }

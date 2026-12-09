@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,14 +24,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -76,6 +85,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -94,6 +104,7 @@ import re.ekho.gaming.jungleblast.engine.TrayPieceState
 import re.ekho.gaming.jungleblast.ui.components.BoardArenaCanvas
 import re.ekho.gaming.jungleblast.ui.components.TrayPieceCanvas
 import re.ekho.gaming.jungleblast.ui.components.jungleTileColor
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -106,6 +117,7 @@ fun GameScreen(
     canPlacePiece: (slotIndex: Int, anchorCol: Int, anchorRow: Int) -> Boolean,
     previewClearLines: (slotIndex: Int, anchorCol: Int, anchorRow: Int) -> Pair<Set<Int>, Set<Int>>,
     onPlacePiece: (slotIndex: Int, anchorCol: Int, anchorRow: Int) -> Boolean,
+    onRotatePiece: (slotIndex: Int) -> Boolean,
     onUseShuffle: () -> Boolean,
     onUseCocoBomb: (col: Int, row: Int) -> Boolean,
     onTriggerLockedEnd: () -> Boolean,
@@ -128,8 +140,10 @@ fun GameScreen(
 ) {
     val density = LocalDensity.current
     val fingerLiftPx = with(density) { 74.dp.toPx() }
+    val dragSlopPx = with(density) { 10.dp.toPx() }
 
     var showQuitConfirm by remember { mutableStateOf(false) }
+    var showMechanicsGuide by remember { mutableStateOf(false) }
     var pulsePhase by remember { mutableFloatStateOf(0f) }
     var bombTargetMode by remember { mutableStateOf(false) }
 
@@ -162,26 +176,32 @@ fun GameScreen(
         }
     }
 
-    BackHandler {
-        if (bombTargetMode) {
-            bombTargetMode = false
-        } else {
-            when (snapshot.status) {
-                GameStatus.PLAYING -> onPause()
-                GameStatus.PAUSED -> onResume()
-                else -> showQuitConfirm = true
+    val handleBackRequest = {
+        when {
+            bombTargetMode -> bombTargetMode = false
+            showMechanicsGuide -> {
+                showMechanicsGuide = false
+                onResume()
+            }
+            snapshot.status == GameStatus.PAUSED -> onResume()
+            snapshot.status == GameStatus.CAMPAIGN_COMPLETE -> onReturnHome()
+            snapshot.status == GameStatus.VICTORY || snapshot.status == GameStatus.GAME_OVER -> onQuitToMenu()
+            else -> {
+                onPause()
+                showQuitConfirm = true
             }
         }
     }
 
+    BackHandler(onBack = handleBackRequest)
+
     val draggedPiece: TrayPieceState? = snapshot.tray.getOrNull(draggingSlot)?.takeIf { !it.placed }
     val cellPx = if (boardSizePx > 0f) boardSizePx / BOARD_SIZE else 0f
 
-    // Compute snap candidate for dragged piece
-    fun resolveAnchorForPointer(piece: TrayPieceState, pointerWindow: Offset): Pair<Int, Int>? {
+    fun resolveAnchorForPointer(slotIdx: Int, piece: TrayPieceState, pointerWindow: Offset): Pair<Int, Int>? {
         if (cellPx <= 0f) return null
-        val pieceCenterBoardX = (pointerWindow.x - boardOriginInWindow.x)
-        val pieceCenterBoardY = (pointerWindow.y - fingerLiftPx - boardOriginInWindow.y)
+        val pieceCenterBoardX = pointerWindow.x - boardOriginInWindow.x
+        val pieceCenterBoardY = pointerWindow.y - fingerLiftPx - boardOriginInWindow.y
         val anchorFloatCol = pieceCenterBoardX / cellPx - piece.width * 0.5f
         val anchorFloatRow = pieceCenterBoardY / cellPx - piece.height * 0.5f
         val exactCol = anchorFloatCol.roundToInt()
@@ -195,9 +215,9 @@ fun GameScreen(
             exactCol to (exactRow - 1)
         )
         for ((cc, rr) in candidates) {
-            if (kotlin.math.abs(cc - anchorFloatCol) <= 0.65f &&
-                kotlin.math.abs(rr - anchorFloatRow) <= 0.65f &&
-                canPlacePiece(draggingSlot, cc, rr)
+            if (abs(cc - anchorFloatCol) <= 0.65f &&
+                abs(rr - anchorFloatRow) <= 0.65f &&
+                canPlacePiece(slotIdx, cc, rr)
             ) {
                 return cc to rr
             }
@@ -234,32 +254,32 @@ fun GameScreen(
                 .statusBarsPadding()
                 .displayCutoutPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .widthIn(max = 580.dp)
+                .align(Alignment.Center)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top HUD
+            // Top HUD bar (matching PacNova/Hub games)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = theme.surfaceCard.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(16.dp),
+                color = theme.surfaceCard,
                 border = BorderStroke(1.dp, theme.cardBorder)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { onPause(); showQuitConfirm = true }, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = handleBackRequest, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = theme.textPrimary)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (snapshot.isEndlessMode) {
-                                "VAGUE ${snapshot.endlessWave}"
-                            } else {
-                                "NIV. ${snapshot.levelMeta.number}"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = theme.accentSecondary,
+                            text = if (snapshot.isEndlessMode) "VAGUE ${snapshot.endlessWave}" else "NIVEAU ${snapshot.levelMeta.number}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = theme.accentPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -280,23 +300,28 @@ fun GameScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = theme.highlightGold,
                                         fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
                                     )
                                 }
                             }
                         }
                     }
 
-                    IconButton(onClick = onToggleMusic, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onToggleMusic, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = if (sharedAudio.musicEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                            contentDescription = "Musique",
-                            tint = if (sharedAudio.musicEnabled) theme.accentSecondary else theme.textSecondary,
-                            modifier = Modifier.size(20.dp)
+                            contentDescription = "Couper ou activer la musique",
+                            tint = if (sharedAudio.musicEnabled) theme.accentSecondary else theme.textSecondary
                         )
                     }
-                    IconButton(onClick = onToggleSound, modifier = Modifier.size(34.dp)) {
-                        SfxIcon(enabled = sharedAudio.soundEnabled, tint = if (sharedAudio.soundEnabled) theme.accentPrimary else theme.textSecondary, contentDescription = "Bruitages", modifier = Modifier.size(20.dp))
+                    IconButton(
+                        onClick = {
+                            onPause()
+                            showMechanicsGuide = true
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = "Guide", tint = theme.highlightGold)
                     }
                     IconButton(onClick = onPause, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = theme.textPrimary)
@@ -306,36 +331,51 @@ fun GameScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Objective / Boss Bar
+            // Fixed-height Objective / Boss Bar (never resizes -> zero layout shift!)
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = theme.surfaceCard.copy(alpha = 0.88f),
+                color = theme.surfaceCard,
                 border = BorderStroke(1.dp, if (snapshot.levelMeta.isBoss) theme.highlightGold.copy(alpha = 0.65f) else theme.cardBorder)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
                     if (snapshot.levelMeta.isBoss && snapshot.bossMaxHp > 0) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("GARDIEN : ${snapshot.levelMeta.bossName}", style = MaterialTheme.typography.labelMedium, color = theme.highlightGold, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "BOSS : ${snapshot.levelMeta.bossName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = theme.highlightGold,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            )
                             Text("${snapshot.bossHp} / ${snapshot.bossMaxHp} PV", style = MaterialTheme.typography.labelSmall, color = theme.textPrimary)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         LinearProgressIndicator(
-                            progress = { (snapshot.bossHp.toFloat() / snapshot.bossMaxHp.toFloat()).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                            progress = { (snapshot.bossHp.toFloat() / snapshot.bossMaxHp.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
                             color = DangerRed,
                             trackColor = theme.bgTop
                         )
                     } else if (snapshot.isEndlessMode) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Arcade Infini • Record ${snapshot.bestScore}", style = MaterialTheme.typography.labelMedium, color = theme.textPrimary, fontWeight = FontWeight.SemiBold)
-                            Text("Lignes : ${snapshot.linesClearedRun}", style = MaterialTheme.typography.labelSmall, color = theme.accentSecondary)
+                            Text("Arcade Infini • Record ${snapshot.bestScore}", style = MaterialTheme.typography.labelMedium, color = theme.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("Lignes : ${snapshot.linesClearedRun}", style = MaterialTheme.typography.labelSmall, color = theme.accentSecondary, maxLines = 1)
                         }
                     } else {
                         val meta = snapshot.levelMeta
                         val goalText = buildString {
-                            if (meta.targetGems > 0) append("Gemmes ${snapshot.gemsCollectedRun}/${meta.targetGems}  •  ")
-                            if (meta.targetLines > 0) append("Lignes ${snapshot.linesClearedRun}/${meta.targetLines}  •  ")
+                            if (meta.targetGems > 0) append("Gemmes ${snapshot.gemsCollectedRun}/${meta.targetGems} • ")
+                            if (meta.targetLines > 0) append("Lignes ${snapshot.linesClearedRun}/${meta.targetLines} • ")
                             append("Score ${snapshot.score}/${meta.targetScore}")
                         }
                         val scorePct = (snapshot.score.toFloat() / meta.targetScore.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -346,7 +386,7 @@ fun GameScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         LinearProgressIndicator(
                             progress = { scorePct },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
                             color = theme.accentPrimary,
                             trackColor = theme.bgTop
                         )
@@ -354,49 +394,9 @@ fun GameScreen(
                 }
             }
 
-            if (bombTargetMode) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = theme.highlightGold.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, theme.highlightGold)
-                ) {
-                    Text(
-                        text = "Touchez une case sur la grille pour déclencher la Bombe Coco 3×3 (ou Retour pour annuler)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = theme.highlightGold,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            } else if (!snapshot.hasAnyValidPlacement && snapshot.status == GameStatus.PLAYING) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = DangerRed.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, DangerRed)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Grille bloquée : utilisez un joker !",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DangerRed,
-                            fontWeight = FontWeight.Bold
-                        )
-                        TextButton(onClick = { onTriggerLockedEnd() }) {
-                            Text("Terminer", color = DangerRed, fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 8x8 Square Game Board
+            // Fixed-position 8x8 Square Game Board (all transient notices float INSIDE this Box, never shifting layout!)
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
@@ -438,13 +438,84 @@ fun GameScreen(
                         pulsePhase = pulsePhase
                     )
                 }
+
+                // Floating overlay banner anchored at bottom of the fixed board container (never shifts board!)
+                when {
+                    bombTargetMode -> {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(50),
+                            color = theme.surfaceElevated.copy(alpha = 0.94f),
+                            border = BorderStroke(1.2.dp, theme.highlightGold)
+                        ) {
+                            Text(
+                                text = "Touchez une case pour la Bombe Coco 3×3",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = theme.highlightGold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+
+                    !snapshot.hasAnyValidPlacement && snapshot.status == GameStatus.PLAYING -> {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = theme.surfaceElevated.copy(alpha = 0.96f),
+                            border = BorderStroke(1.2.dp, DangerRed)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Grille bloquée : utilisez un joker !",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = DangerRed,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                TextButton(
+                                    onClick = { onTriggerLockedEnd() },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Terminer", color = DangerRed, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    }
+
+                    snapshot.needsRotationToFit && snapshot.status == GameStatus.PLAYING -> {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(50),
+                            color = theme.surfaceElevated.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, theme.accentSecondary.copy(alpha = 0.75f))
+                        ) {
+                            Text(
+                                text = "Astuce : touchez une pièce pour la pivoter à 90°",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = theme.accentSecondary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Jokers Row: Shuffle & Coco Bomb
+            // Jokers Row: Shuffle & Coco Bomb (fixed height)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(42.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
@@ -480,17 +551,17 @@ fun GameScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 3-Piece Tray
+            // 3-Piece Tray (Tap = Rotate 90°, Drag = Place on Grid)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = theme.surfaceCard.copy(alpha = 0.92f),
+                color = theme.surfaceCard.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, theme.cardBorder)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(100.dp)
+                        .height(102.dp)
                         .padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
@@ -503,32 +574,41 @@ fun GameScreen(
                                 .onGloballyPositioned { coords ->
                                     slotOriginsInWindow[slotIndex] = coords.positionInWindow()
                                 }
-                                .pointerInput(piece.uid, piece.placed, snapshot.status, bombTargetMode) {
+                                .pointerInput(piece.uid, piece.placed, piece.rotationSteps, snapshot.status, bombTargetMode) {
                                     if (piece.placed || snapshot.status != GameStatus.PLAYING || bombTargetMode) return@pointerInput
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
+                                        val startLocal = down.position
+                                        var hasDragged = false
                                         val origin = slotOriginsInWindow[slotIndex] ?: Offset.Zero
-                                        draggingSlot = slotIndex
                                         var currentWindow = origin + down.position
-                                        dragPointerInWindow = currentWindow
-                                        hoveredAnchor = resolveAnchorForPointer(piece, currentWindow)
 
                                         while (true) {
                                             val event = awaitPointerEvent()
                                             val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                                             if (change == null || !change.pressed) {
-                                                val anchor = resolveAnchorForPointer(piece, currentWindow)
-                                                if (anchor != null && canPlacePiece(slotIndex, anchor.first, anchor.second)) {
-                                                    onPlacePiece(slotIndex, anchor.first, anchor.second)
+                                                if (!hasDragged) {
+                                                    onRotatePiece(slotIndex)
+                                                } else {
+                                                    val anchor = resolveAnchorForPointer(slotIndex, piece, currentWindow)
+                                                    if (anchor != null && canPlacePiece(slotIndex, anchor.first, anchor.second)) {
+                                                        onPlacePiece(slotIndex, anchor.first, anchor.second)
+                                                    }
                                                 }
                                                 draggingSlot = -1
                                                 hoveredAnchor = null
                                                 break
                                             }
-                                            change.consume()
-                                            currentWindow = origin + change.position
-                                            dragPointerInWindow = currentWindow
-                                            hoveredAnchor = resolveAnchorForPointer(piece, currentWindow)
+                                            if (!hasDragged && (change.position - startLocal).getDistance() >= dragSlopPx) {
+                                                hasDragged = true
+                                                draggingSlot = slotIndex
+                                            }
+                                            if (hasDragged) {
+                                                change.consume()
+                                                currentWindow = origin + change.position
+                                                dragPointerInWindow = currentWindow
+                                                hoveredAnchor = resolveAnchorForPointer(slotIndex, piece, currentWindow)
+                                            }
                                         }
                                     }
                                 },
@@ -541,11 +621,34 @@ fun GameScreen(
                                     boxSize = 76.dp,
                                     alpha = if (snapshot.status == GameStatus.PLAYING) 1f else 0.45f
                                 )
+                                if (piece.isRotatable) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RotateRight,
+                                        contentDescription = "Pivoter",
+                                        tint = theme.accentSecondary.copy(alpha = 0.72f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(14.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Touchez une pièce pour pivoter • Glissez sur la grille",
+                style = MaterialTheme.typography.labelSmall,
+                color = theme.textSecondary.copy(alpha = 0.72f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
         }
 
         // Floating dragged piece overlay scaled to board cells
@@ -591,64 +694,136 @@ fun GameScreen(
             }
         }
 
-        // Pause Overlay
-        if (snapshot.status == GameStatus.PAUSED && !showQuitConfirm) {
+        // Pause Overlay Dialog (matching PacNova/Hub games)
+        if (snapshot.status == GameStatus.PAUSED && !showMechanicsGuide && !showQuitConfirm) {
             AlertDialog(
                 onDismissRequest = onResume,
                 containerColor = theme.surfaceElevated,
                 title = { Text("PAUSE", color = theme.textPrimary, fontWeight = FontWeight.ExtraBold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Volume musique : ${(sharedAudio.musicVolume * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = theme.textSecondary)
-                        Slider(
-                            value = sharedAudio.musicVolume.coerceIn(0f, 1f),
-                            onValueChange = onSetMusicVolume,
-                            colors = SliderDefaults.colors(thumbColor = theme.accentSecondary, activeTrackColor = theme.accentSecondary)
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (snapshot.isEndlessMode) {
+                                "Vague ${snapshot.endlessWave} • Score ${snapshot.score}"
+                            } else {
+                                "Niveau ${snapshot.levelMeta.number} • Score ${snapshot.score}"
+                            },
+                            color = theme.textSecondary
                         )
-                        Text("Volume bruitages : ${(sharedAudio.soundVolume * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = theme.textSecondary)
-                        Slider(
-                            value = sharedAudio.soundVolume.coerceIn(0f, 1f),
-                            onValueChange = onSetSoundVolume,
-                            onValueChangeFinished = onPreviewSfxVolume,
-                            colors = SliderDefaults.colors(thumbColor = theme.accentPrimary, activeTrackColor = theme.accentPrimary)
-                        )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            IconButton(onClick = onPreviousMusic) {
-                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Précédente", tint = theme.textPrimary)
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = onToggleSound,
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                SfxIcon(enabled = sharedAudio.soundEnabled, tint = theme.accentPrimary, contentDescription = "Bruitages", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (sharedAudio.soundEnabled) "Bruits ON" else "Bruits OFF", fontSize = 11.sp, maxLines = 1, softWrap = false)
                             }
-                            IconButton(onClick = onToggleMusic) {
+                            OutlinedButton(
+                                onClick = onToggleHaptics,
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Icon(Icons.Rounded.Vibration, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (sharedAudio.hapticsEnabled) theme.accentPrimary else theme.textSecondary)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (sharedAudio.hapticsEnabled) "Vibr. ON" else "Vibr. OFF", fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            IconButton(onClick = onPreviousMusic, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.SkipPrevious, contentDescription = null, tint = theme.textPrimary)
+                            }
+                            Text(
+                                text = if (sharedAudio.musicEnabled) musicState.currentTrackTitle else "Musique coupée",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = theme.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center
+                            )
+                            IconButton(onClick = onToggleMusic, modifier = Modifier.size(34.dp)) {
                                 Icon(
                                     imageVector = if (sharedAudio.musicEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                                    contentDescription = "Musique",
+                                    contentDescription = null,
                                     tint = theme.accentSecondary
                                 )
                             }
-                            IconButton(onClick = onNextMusic) {
-                                Icon(Icons.Rounded.SkipNext, contentDescription = "Suivante", tint = theme.textPrimary)
-                            }
-                            IconButton(onClick = onToggleSound) {
-                                SfxIcon(enabled = sharedAudio.soundEnabled, tint = theme.accentPrimary, contentDescription = "Bruitages")
-                            }
-                            IconButton(onClick = onToggleHaptics) {
-                                Icon(
-                                    Icons.Rounded.Vibration,
-                                    contentDescription = "Vibrations",
-                                    tint = if (sharedAudio.hapticsEnabled) theme.accentPrimary else theme.textSecondary
-                                )
+                            IconButton(onClick = onNextMusic, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = theme.textPrimary)
                             }
                         }
+
+                        VolumeSliderRow("Musique ${(sharedAudio.musicVolume * 100).toInt()}%", sharedAudio.musicVolume, theme.accentSecondary, theme, onSetMusicVolume)
+                        VolumeSliderRow("Bruitages ${(sharedAudio.soundVolume * 100).toInt()}%", sharedAudio.soundVolume, theme.accentPrimary, theme, onSetSoundVolume, onPreviewSfxVolume)
                     }
                 },
                 confirmButton = {
                     Button(
                         onClick = onResume,
                         colors = ButtonDefaults.buttonColors(containerColor = theme.accentPrimary, contentColor = theme.onAccentPrimary)
-                    ) { Text("Reprendre", fontWeight = FontWeight.Bold) }
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reprendre", fontWeight = FontWeight.Bold)
+                    }
                 },
                 dismissButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onRestart) { Text("Rejouer", color = theme.accentSecondary) }
-                        TextButton(onClick = { showQuitConfirm = true }) { Text("Quitter", color = DangerRed) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = onRestart) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Recommencer", color = theme.textPrimary)
+                        }
+                        TextButton(onClick = onQuitToMenu) {
+                            Text("Quitter", color = DangerRed)
+                        }
+                    }
+                }
+            )
+        }
+
+        // Quick Mechanics Guide Dialog (matching PacNova's Bolt Guide)
+        if (showMechanicsGuide) {
+            AlertDialog(
+                onDismissRequest = {
+                    showMechanicsGuide = false
+                    onResume()
+                },
+                containerColor = theme.surfaceElevated,
+                title = { Text("Aide JungleBlast", color = theme.textPrimary, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickGuideLine(Icons.Rounded.RotateRight, "Rotation 90°", "Touchez une pièce du plateau pour la faire pivoter.", theme.accentPrimary, theme)
+                        QuickGuideLine(Icons.Rounded.GridView, "Combos & Parfait", "Complétez lignes + colonnes d'un coup ou videz toute la grille (+1 200 pts).", theme.accentSecondary, theme)
+                        QuickGuideLine(Icons.Rounded.AutoAwesome, "Gemmes & Reliques", "Complétez la ligne d'une gemme pour l'extraire ; les bombes dorées explosent sur 3×3.", theme.positiveAccent, theme)
+                        QuickGuideLine(Icons.Rounded.LocalFireDepartment, "Bombe Coco & Mélanger", "Utilisez vos jokers en cas de plateau serré ou contre les Boss.", theme.highlightGold, theme)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showMechanicsGuide = false
+                            onResume()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.accentPrimary, contentColor = theme.onAccentPrimary)
+                    ) {
+                        Text("Reprendre")
                     }
                 }
             )
@@ -749,7 +924,7 @@ fun GameScreen(
                 text = {
                     Text(
                         text = if (snapshot.isEndlessMode) {
-                            "Votre partie Arcade Infini sera automatiquement sauvegardée pour reprendre au même endroit."
+                            "Votre partie Arcade Infini sera automatiquement sauvegardée pour être reprise plus tard."
                         } else {
                             "Revenir à la sélection des niveaux ?"
                         },
@@ -770,5 +945,46 @@ fun GameScreen(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun QuickGuideLine(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    tint: Color,
+    theme: GameTheme
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = theme.textPrimary, fontWeight = FontWeight.Bold)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = theme.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun VolumeSliderRow(
+    label: String,
+    value: Float,
+    accent: Color,
+    theme: GameTheme,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = theme.textSecondary)
+        Slider(
+            value = value.coerceIn(0f, 1f),
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            colors = SliderDefaults.colors(
+                thumbColor = accent,
+                activeTrackColor = accent,
+                inactiveTrackColor = theme.cardBorder
+            )
+        )
     }
 }
