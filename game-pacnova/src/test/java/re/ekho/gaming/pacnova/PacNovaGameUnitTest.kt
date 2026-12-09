@@ -199,4 +199,54 @@ class PacNovaGameUnitTest {
         assertEquals(afterSnap.score + 50, afterGameOver.endlessHighScore)
         assertEquals(3, afterGameOver.endlessBestWave)
     }
+
+    @Test
+    fun allGhostsExitHouseNeverReenterAndHuntStationaryCornerPlayer() {
+        // 1. Level 5 (Template 4, 4 ghosts): drive left to (1.5, 13.5) and down to Power Orb at (1, 15)
+        // so all 4 ghosts exit HOUSE cleanly while frightened without killing/resetting the player,
+        // then remain NORMAL and never walk back into the ghost house gate (row 8).
+        val patrolEngine = GameEngine()
+        patrolEngine.startCampaignLevel(5)
+        var allLeftHouse = false
+        var everEnteredHouseAgain = false
+
+        val checkGhosts: () -> Unit = {
+            val snap = patrolEngine.snapshot()
+            if (snap.ghosts.none { it.state == GhostState.HOUSE }) {
+                allLeftHouse = true
+            }
+            if (allLeftHouse && snap.livesLostRun == 0 && snap.ghosts.any {
+                    it.state == GhostState.NORMAL && it.y > 7.2f && it.y < 8.9f && it.x in 5.8f..9.2f
+                }
+            ) {
+                everEnteredHouseAgain = true
+            }
+        }
+
+        patrolEngine.setDirection(Direction.LEFT)
+        repeat(70) { patrolEngine.step(0.03f); checkGhosts() }
+        patrolEngine.setDirection(Direction.DOWN)
+        repeat(30) { patrolEngine.step(0.03f); checkGhosts() }
+        repeat(300) {
+            patrolEngine.step(0.03f)
+            checkGhosts()
+        }
+        assertTrue("All 4 ghosts must leave the ghost house", allLeftHouse)
+        assertFalse("Normal ghosts must never re-enter the ghost house through the gate", everEnteredHouseAgain)
+
+        // 2. Drive player into the left corridor wall at (1.5, 13.5) without eating a Power Orb:
+        // BFS ghosts must navigate the maze around walls and catch the stationary camper.
+        val chaseEngine = GameEngine()
+        chaseEngine.startCampaignLevel(1)
+        chaseEngine.setDirection(Direction.LEFT)
+        repeat(80) { chaseEngine.step(0.03f) }
+        repeat(500) {
+            chaseEngine.step(0.03f)
+            if (chaseEngine.snapshot().livesLostRun >= 1) return@repeat
+        }
+        assertTrue(
+            "Ghosts must catch a stationary corner camper via BFS",
+            chaseEngine.snapshot().livesLostRun >= 1
+        )
+    }
 }

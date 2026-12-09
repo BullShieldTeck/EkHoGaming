@@ -10,7 +10,7 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 | :--- | :--- | :--- |
 | **AstraStack** | Puzzle (type Tetris) | 120 niveaux Campagne avec Boss + mode Arcade Infini + 28 badges |
 | **PrismBreak** | Casse-Briques | 120 niveaux Campagne avec Boss + mode Arcade Infini + 28 badges |
-| **PacNova** | Labyrinthe (type Pac-Man) | 120 niveaux Campagne avec 12 Archontes Boss + mode Arcade Infini + 28 badges *(Catalogue)* |
+| **PacNova** | Labyrinthe (type Pac-Man) | 120 niveaux Campagne avec 12 Archontes Boss + mode Arcade Infini + 28 badges |
 
 ---
 
@@ -18,12 +18,12 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 
 - **Classements globaux en ligne (Campagne & Infini)** : 2 classements globaux cumulés sur l'ensemble des jeux, avec cache local instantané et mise à jour fluide en arrière-plan.
 - **Compte joueur & sauvegarde Cloud optionnelle** :
-  - Au 1er lancement, choix entre **Créer un compte** (pseudo unique + mot de passe haché `SHA-256` côté client), **Se connecter** ou **Jouer en invité (100 % hors-ligne)**.
+  - Au 1er lancement, choix entre **Créer un compte** (pseudo unique + mot de passe haché `SHA-256` côté client), **Se connecter** ou **Jouer en invité (100 % hors-ligne)**, avec modification du pseudo ou du mot de passe depuis le profil.
   - **Fusion intelligente automatique** à la connexion : les progrès réalisés en mode invité sont fusionnés sans doublon ni perte avec la sauvegarde Cloud existante.
 - **Sauvegarde & reprise du mode Infini** : mettez en pause ou changez de jeu et reprenez votre partie Infini exactement là où vous l'avez laissée sur **AstraStack**, **PrismBreak** et **PacNova**.
 - **Lecteur audio Open Lo-Fi partagé** : 15 pistes intégrées d'office au format `.ogg`, contrôles de lecture et téléchargement optionnel en un clic du pack complet (+151 pistes depuis [`BullShieldTeck/ekho-games-audio`](https://github.com/BullShieldTeck/ekho-games-audio)).
 - **Thèmes visuels & éditeur sur-mesure** : mode Hub **Auto / AMOLED Pur / Clair Pur**, thèmes débloqués par étoiles dans les jeux et créateur de thèmes personnalisés (couleurs, images de fond, timbres sonores).
-- **Série quotidienne & gestion des données** : série partagée entre tous les jeux, rappel quotidien local optionnel, onglet **Données** (masquer, retirer ou effacer par jeu) et export/import de sauvegarde JSON complète.
+- **Série quotidienne & gestion des données** : série partagée entre tous les jeux, rappel quotidien local optionnel, accueil épuré avec bouton **Filtrer** et indicateur de défilement, onglet **Données** (masquer, réafficher ou effacer par jeu) et export/import de sauvegarde JSON complète.
 - **Mises à jour intégrées** : vérification directe des nouvelles versions depuis les *Releases* GitHub de ce dépôt.
 
 ---

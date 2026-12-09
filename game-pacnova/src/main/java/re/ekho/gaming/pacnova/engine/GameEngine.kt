@@ -94,6 +94,9 @@ class GameEngine(
     private var nextBossOrbTimer = 11f
     private var pickupIdSeq = 1
     private var shakeIntensity = 0f
+    private var lastPlayerCol = 7
+    private var lastPlayerRow = 13
+    private var playerStationarySec = 0f
 
     private data class MutableGhost(
         val id: Int,
@@ -105,7 +108,10 @@ class GameEngine(
         val isBoss: Boolean,
         var releaseTimer: Float,
         val spawnX: Float,
-        val spawnY: Float
+        val spawnY: Float,
+        var exitingHouse: Boolean = false,
+        var lastDecisionCol: Int = -1,
+        var lastDecisionRow: Int = -1
     )
 
     private data class MutablePickup(
@@ -299,6 +305,9 @@ class GameEngine(
             ?: Direction.RIGHT
         playerDir = initialDir
         desiredDir = initialDir
+        lastPlayerCol = playerSpawn.col
+        lastPlayerRow = playerSpawn.row
+        playerStationarySec = 0f
 
         ghosts.clear()
         val slots = ghostHouseSlots.ifEmpty { listOf(GridCell(7, 8)) }
@@ -316,9 +325,9 @@ class GameEngine(
             val startState = if (i == 0) GhostState.NORMAL else GhostState.HOUSE
             val release = when (i) {
                 0 -> 0f
-                1 -> 1.8f
-                2 -> 4.2f
-                else -> 6.8f
+                1 -> 1.4f
+                2 -> 3.0f
+                else -> 4.6f
             }
             ghosts.add(
                 MutableGhost(
@@ -402,9 +411,18 @@ class GameEngine(
             }
         }
 
-        // Mouth chomping animation
+        // Mouth chomping animation & stationary-corner tracker
         mouthTimer += dt * 11f
         movePlayer(dt)
+        val curPCol = floorTile(playerX).coerceIn(0, cols - 1)
+        val curPRow = floorTile(playerY).coerceIn(0, rows - 1)
+        if (curPCol == lastPlayerCol && curPRow == lastPlayerRow) {
+            playerStationarySec += dt
+        } else {
+            lastPlayerCol = curPCol
+            lastPlayerRow = curPRow
+            playerStationarySec = 0f
+        }
         collectPelletsAndOrbs()
         updatePickups(dt)
         if (status != GameStatus.PLAYING) return
@@ -525,7 +543,11 @@ class GameEngine(
         ghosts.forEach { g ->
             if (g.state == GhostState.NORMAL) {
                 g.state = GhostState.FRIGHTENED
-                g.dir = g.dir.opposite()
+                g.lastDecisionCol = -1
+                g.lastDecisionRow = -1
+                if (!g.exitingHouse) {
+                    g.dir = g.dir.opposite()
+                }
             }
         }
         onSoundEvent(GameSoundEvent.PowerOrb)
@@ -683,23 +705,54 @@ class GameEngine(
         val frenzyMul = if (ghostFrenzyTimer > 0f) 1.25f else 1.0f
 
         for (g in ghosts) {
-            if (g.state == GhostState.HOUSE) {
+            if (g.state == GhostState.HOUSE && !g.exitingHouse) {
                 g.releaseTimer -= dt
                 // Gentle bob inside ghost house
                 g.y = g.spawnY + sin((elapsedPlaySec * 4.0f + g.id).toDouble()).toFloat() * 0.14f
                 if (g.releaseTimer <= 0f) {
-                    g.x = ghostExitCell.col + 0.5f
-                    g.y = ghostExitCell.row + 0.5f
-                    g.dir = if (g.id % 2 == 0) Direction.LEFT else Direction.RIGHT
-                    g.state = if (frightenedTimer > 0f) GhostState.FRIGHTENED else GhostState.NORMAL
+                    g.exitingHouse = true
+                    g.lastDecisionCol = -1
+                    g.lastDecisionRow = -1
+                    g.dir = Direction.UP
+                }
+                continue
+            }
+
+            if (g.exitingHouse) {
+                val exitSpeed = baseGhostSpeed * 1.15f
+                val step = exitSpeed * dt
+                val targetX = ghostExitCell.col + 0.5f
+                val targetY = ghostExitCell.row + 0.5f
+
+                // Align horizontally to gate column before rising through the gate
+                val dx = targetX - g.x
+                if (abs(dx) > 0.04f) {
+                    val moveX = step.coerceAtMost(abs(dx))
+                    g.x += if (dx > 0f) moveX else -moveX
+                    g.dir = if (dx > 0f) Direction.RIGHT else Direction.LEFT
+                } else {
+                    g.x = targetX
+                    val dy = targetY - g.y
+                    val moveY = step.coerceAtMost(abs(dy))
+                    g.y += if (dy > 0f) moveY else -moveY
+                    g.dir = Direction.UP
+                    if (abs(targetY - g.y) <= 0.05f) {
+                        g.x = targetX
+                        g.y = targetY
+                        g.exitingHouse = false
+                        g.lastDecisionCol = -1
+                        g.lastDecisionRow = -1
+                        g.state = if (frightenedTimer > 0f) GhostState.FRIGHTENED else GhostState.NORMAL
+                        g.dir = pickGhostDirection(g, ghostExitCell.col, ghostExitCell.row)
+                    }
                 }
                 continue
             }
 
             val speed = when (g.state) {
                 GhostState.FRIGHTENED -> baseGhostSpeed * 0.58f
-                GhostState.EYES_RETURNING -> baseGhostSpeed * 1.65f
-                GhostState.NORMAL -> baseGhostSpeed * frenzyMul * (if (g.isBoss) 1.04f else 1.0f)
+                GhostState.EYES_RETURNING -> baseGhostSpeed * 1.85f
+                GhostState.NORMAL -> baseGhostSpeed * frenzyMul * (if (g.isBoss) 1.06f else 1.0f)
                 GhostState.HOUSE -> 0f
             }
 
@@ -726,11 +779,16 @@ class GameEngine(
                 g.x = g.spawnX
                 g.y = g.spawnY
                 g.state = GhostState.HOUSE
+                g.exitingHouse = false
+                g.lastDecisionCol = -1
+                g.lastDecisionRow = -1
                 g.releaseTimer = 2.0f
                 return
             }
 
-            if (distCenter <= 0.14f) {
+            if (distCenter <= 0.14f && (g.lastDecisionCol != col || g.lastDecisionRow != row)) {
+                g.lastDecisionCol = col
+                g.lastDecisionRow = row
                 val chosenDir = pickGhostDirection(g, col, row)
                 if (chosenDir != g.dir && chosenDir != Direction.NONE) {
                     g.x = centerX
@@ -746,10 +804,14 @@ class GameEngine(
 
             if (nextX < 0.35f && g.dir == Direction.LEFT && row < rows && tiles[row][0] == TileKind.TUNNEL) {
                 g.x = cols - 0.45f
+                g.lastDecisionCol = -1
+                g.lastDecisionRow = -1
                 continue
             }
             if (nextX > cols - 0.35f && g.dir == Direction.RIGHT && row < rows && tiles[row][cols - 1] == TileKind.TUNNEL) {
                 g.x = 0.45f
+                g.lastDecisionCol = -1
+                g.lastDecisionRow = -1
                 continue
             }
 
@@ -761,6 +823,8 @@ class GameEngine(
             } else {
                 g.x = centerX
                 g.y = centerY
+                g.lastDecisionCol = col
+                g.lastDecisionRow = row
                 g.dir = pickGhostDirection(g, col, row)
                 break
             }
@@ -775,7 +839,7 @@ class GameEngine(
         val nonReverse = candidates.filter { it != g.dir.opposite() }.ifEmpty { candidates }
 
         if (g.state == GhostState.FRIGHTENED) {
-            return if (rnd.nextFloat() < 0.35f) {
+            return if (rnd.nextFloat() < 0.25f) {
                 nonReverse[rnd.nextInt(nonReverse.size)]
             } else {
                 nonReverse.maxByOrNull { d ->
@@ -786,17 +850,112 @@ class GameEngine(
             }
         }
 
+        val isScatterCycle = playerStationarySec < 1.5f && ((elapsedPlaySec.toInt() % 26) >= 22)
         val target = when {
             g.state == GhostState.EYES_RETURNING -> ghostExitCell
-            ((elapsedPlaySec.toInt() / 18) % 4 == 3) -> scatterCornerFor(g.personality)
+            isScatterCycle -> scatterCornerFor(g.personality)
             else -> chaseTargetFor(g.personality)
         }
+
+        // Exact BFS shortest-path over the maze grid (prevents getting trapped behind walls or oscillating)
+        val bfsDir = bfsDirectionTo(col, row, target.col, target.row, nonReverse)
+            ?: bfsDirectionTo(col, row, target.col, target.row, candidates)
+        if (bfsDir != null) return bfsDir
 
         return nonReverse.minByOrNull { d ->
             val dx = (col + d.dx) - target.col
             val dy = (row + d.dy) - target.row
-            (dx * dx + dy * dy) + (if (rnd.nextFloat() < 0.08f) 1 else 0)
+            dx * dx + dy * dy
         } ?: nonReverse.first()
+    }
+
+    private fun bfsDirectionTo(
+        startCol: Int,
+        startRow: Int,
+        targetCol: Int,
+        targetRow: Int,
+        allowedFirstDirs: List<Direction>,
+        allowGate: Boolean = false
+    ): Direction? {
+        if (startCol !in 0 until cols || startRow !in 0 until rows || allowedFirstDirs.isEmpty()) return null
+        val goalC = targetCol.coerceIn(0, cols - 1)
+        val goalR = targetRow.coerceIn(0, rows - 1)
+        if (startCol == goalC && startRow == goalR) {
+            return allowedFirstDirs.first()
+        }
+
+        val totalCells = cols * rows
+        val firstDirIdx = IntArray(totalCells) { -1 }
+        val visited = BooleanArray(totalCells)
+        val queue = IntArray(totalCells)
+        var head = 0
+        var tail = 0
+
+        val startIdx = startRow * cols + startCol
+        visited[startIdx] = true
+
+        for (dir in allowedFirstDirs) {
+            var nc = startCol + dir.dx
+            val nr = startRow + dir.dy
+            if (nr !in 0 until rows) continue
+            if (nc < 0 || nc >= cols) {
+                if (tiles[startRow][startCol] == TileKind.TUNNEL) {
+                    nc = if (nc < 0) cols - 1 else 0
+                } else {
+                    continue
+                }
+            }
+            if (!isPassableForGhost(nc, nr, allowGate)) continue
+            val nIdx = nr * cols + nc
+            if (!visited[nIdx]) {
+                visited[nIdx] = true
+                firstDirIdx[nIdx] = dir.ordinal
+                queue[tail++] = nIdx
+                if (nc == goalC && nr == goalR) return dir
+            }
+        }
+
+        var closestDirOrdinal = -1
+        var closestDistSq = Int.MAX_VALUE
+        val allDirs = listOf(Direction.UP, Direction.LEFT, Direction.DOWN, Direction.RIGHT)
+
+        while (head < tail) {
+            val curIdx = queue[head++]
+            val cCol = curIdx % cols
+            val cRow = curIdx / cols
+            val fOrd = firstDirIdx[curIdx]
+
+            val dSq = (cCol - goalC) * (cCol - goalC) + (cRow - goalR) * (cRow - goalR)
+            if (dSq < closestDistSq) {
+                closestDistSq = dSq
+                closestDirOrdinal = fOrd
+            }
+
+            for (dir in allDirs) {
+                var nc = cCol + dir.dx
+                val nr = cRow + dir.dy
+                if (nr !in 0 until rows) continue
+                if (nc < 0 || nc >= cols) {
+                    if (tiles[cRow][cCol] == TileKind.TUNNEL) {
+                        nc = if (nc < 0) cols - 1 else 0
+                    } else {
+                        continue
+                    }
+                }
+                if (!isPassableForGhost(nc, nr, allowGate)) continue
+                val nIdx = nr * cols + nc
+                if (!visited[nIdx]) {
+                    visited[nIdx] = true
+                    firstDirIdx[nIdx] = fOrd
+                    queue[tail++] = nIdx
+                    if (nc == goalC && nr == goalR) {
+                        return Direction.entries[fOrd]
+                    }
+                }
+            }
+        }
+
+        return if (closestDirOrdinal >= 0) Direction.entries[closestDirOrdinal] else null
     }
 
     private fun scatterCornerFor(personality: GhostPersonality): GridCell = when (personality) {
@@ -807,21 +966,43 @@ class GameEngine(
     }
 
     private fun chaseTargetFor(personality: GhostPersonality): GridCell {
-        val pCol = floorTile(playerX)
-        val pRow = floorTile(playerY)
+        val pCol = floorTile(playerX).coerceIn(1, cols - 2)
+        val pRow = floorTile(playerY).coerceIn(1, rows - 2)
+        val isPlayerCamping = playerStationarySec >= 1.2f
+
         return when (personality) {
             GhostPersonality.TRAQUEUR, GhostPersonality.ARCHONTE_BOSS -> GridCell(pCol, pRow)
-            GhostPersonality.EMBUCHE -> GridCell(
-                (pCol + playerDir.dx * 3).coerceIn(1, cols - 2),
-                (pRow + playerDir.dy * 3).coerceIn(1, rows - 2)
-            )
-            GhostPersonality.STRATEGE -> GridCell(
-                (cols - 1 - pCol).coerceIn(1, cols - 2),
-                (rows - 1 - pRow).coerceIn(1, rows - 2)
-            )
+            GhostPersonality.EMBUCHE -> {
+                if (isPlayerCamping) {
+                    GridCell(pCol, pRow)
+                } else {
+                    GridCell(
+                        (pCol + playerDir.dx * 3).coerceIn(1, cols - 2),
+                        (pRow + playerDir.dy * 3).coerceIn(1, rows - 2)
+                    )
+                }
+            }
+            GhostPersonality.STRATEGE -> {
+                if (isPlayerCamping) {
+                    GridCell(pCol, pRow)
+                } else {
+                    val aheadCol = (pCol + playerDir.dx * 2).coerceIn(1, cols - 2)
+                    val aheadRow = (pRow + playerDir.dy * 2).coerceIn(1, rows - 2)
+                    val chaser = ghosts.firstOrNull { !it.exitingHouse && it.state == GhostState.NORMAL }
+                    if (chaser != null) {
+                        val cCol = floorTile(chaser.x)
+                        val cRow = floorTile(chaser.y)
+                        GridCell(
+                            (2 * aheadCol - cCol).coerceIn(1, cols - 2),
+                            (2 * aheadRow - cRow).coerceIn(1, rows - 2)
+                        )
+                    } else {
+                        GridCell(pCol, pRow)
+                    }
+                }
+            }
             GhostPersonality.ERRANT -> {
-                val distSq = (pCol - 7) * (pCol - 7) + (pRow - 9) * (pRow - 9)
-                if (distSq > 20) GridCell(pCol, pRow) else GridCell(1, rows - 2)
+                GridCell(pCol, pRow)
             }
         }
     }
@@ -1011,10 +1192,13 @@ class GameEngine(
         return kind == TileKind.EMPTY || kind == TileKind.TUNNEL
     }
 
-    private fun isPassableForGhost(col: Int, row: Int): Boolean {
+    private fun isPassableForGhost(col: Int, row: Int, allowGate: Boolean = false): Boolean {
         if (row !in 0 until rows) return false
         if (col < 0 || col >= cols) return tiles[row][0] == TileKind.TUNNEL || tiles[row][cols - 1] == TileKind.TUNNEL
-        return tiles[row][col] != TileKind.WALL
+        val kind = tiles[row][col]
+        if (kind == TileKind.WALL) return false
+        if (kind == TileKind.GATE && !allowGate) return false
+        return true
     }
 
     private fun floorTile(v: Float): Int = kotlin.math.floor(v.toDouble()).toInt()

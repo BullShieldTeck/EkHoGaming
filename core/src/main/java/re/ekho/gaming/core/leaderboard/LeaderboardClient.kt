@@ -131,6 +131,25 @@ object LeaderboardClient {
         }
     }
 
+    fun parsePasswordChangeResponseJson(jsonBody: String): PasswordChangeResult {
+        return runCatching {
+            val root = JSONObject(jsonBody)
+            if (root.optBoolean("ok", false)) {
+                return PasswordChangeResult.Success
+            }
+            val code = root.optString("code", "").trim()
+            val errorMsg = root.optString("error", "").ifBlank { "Impossible de modifier le mot de passe." }
+            when (code) {
+                "WRONG_PASSWORD" -> PasswordChangeResult.WrongPassword(errorMsg)
+                "INVALID_PASSWORD", "PASSWORD_REQUIRED" -> PasswordChangeResult.InvalidPassword(errorMsg)
+                "ACCOUNT_BANNED" -> PasswordChangeResult.AccountBanned(errorMsg)
+                else -> PasswordChangeResult.Error(errorMsg)
+            }
+        }.getOrElse {
+            PasswordChangeResult.Error("Réponse serveur illisible.")
+        }
+    }
+
     suspend fun fetchLeaderboard(
         context: Context,
         baseUrl: String,
@@ -327,6 +346,65 @@ object LeaderboardClient {
             LoginActionResult.NoInternet
         } catch (_: Exception) {
             LoginActionResult.Error("Connexion impossible pour le moment.")
+        }
+    }
+
+    suspend fun changePassword(
+        context: Context,
+        baseUrl: String,
+        secret: String,
+        playerId: String,
+        currentPassword: String,
+        newPassword: String,
+        userAgent: String = "EkHoGaming-Android"
+    ): PasswordChangeResult = withContext(Dispatchers.IO) {
+        if (baseUrl.isBlank() || secret.isBlank()) return@withContext PasswordChangeResult.NotConfigured
+        if (playerId.isBlank()) return@withContext PasswordChangeResult.Error("Compte introuvable.")
+        if (!LeaderboardValidator.isValidPassword(currentPassword)) {
+            return@withContext PasswordChangeResult.InvalidPassword("Mot de passe actuel invalide.")
+        }
+        if (!LeaderboardValidator.isValidPassword(newPassword)) {
+            return@withContext PasswordChangeResult.InvalidPassword(
+                "Le nouveau mot de passe doit contenir au moins ${LeaderboardValidator.MIN_PASSWORD_LENGTH} caractères."
+            )
+        }
+        if (currentPassword == newPassword) {
+            return@withContext PasswordChangeResult.InvalidPassword(
+                "Le nouveau mot de passe doit être différent de l'actuel."
+            )
+        }
+        if (!UpdateChecker.hasInternetConnection(context)) return@withContext PasswordChangeResult.NoInternet
+
+        try {
+            val ts = System.currentTimeMillis()
+            val currentProof = passwordProofHex(currentPassword)
+            val newProof = passwordProofHex(newPassword)
+            val sig = hmacSha256Hex("change_password|$playerId|$currentProof|$newProof|$ts", secret)
+            val json = JSONObject().apply {
+                put("action", "change_password")
+                put("playerId", playerId)
+                put("currentPasswordProof", currentProof)
+                put("newPasswordProof", newProof)
+                put("ts", ts)
+                put("sig", sig)
+            }.toString()
+
+            val (code, body) = executePostJson(baseUrl, json, userAgent)
+            if (code in 200..299) {
+                parsePasswordChangeResponseJson(body)
+            } else {
+                PasswordChangeResult.Error("Erreur serveur HTTP $code.")
+            }
+        } catch (_: UnknownHostException) {
+            PasswordChangeResult.NoInternet
+        } catch (_: ConnectException) {
+            PasswordChangeResult.NoInternet
+        } catch (_: SocketTimeoutException) {
+            PasswordChangeResult.NoInternet
+        } catch (_: NoRouteToHostException) {
+            PasswordChangeResult.NoInternet
+        } catch (_: Exception) {
+            PasswordChangeResult.Error("Modification du mot de passe impossible pour le moment.")
         }
     }
 

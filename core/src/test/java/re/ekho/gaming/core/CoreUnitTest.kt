@@ -28,6 +28,7 @@ import re.ekho.gaming.core.leaderboard.LeaderboardLocalCache
 import re.ekho.gaming.core.leaderboard.LeaderboardMode
 import re.ekho.gaming.core.leaderboard.LeaderboardValidator
 import re.ekho.gaming.core.leaderboard.LoginActionResult
+import re.ekho.gaming.core.leaderboard.PasswordChangeResult
 import re.ekho.gaming.core.leaderboard.PseudoActionResult
 import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.update.UpdateCheckUiState
@@ -289,6 +290,23 @@ class CoreUnitTest {
         assertTrue(
             LeaderboardClient.parseLoginResponseJson("""{"ok":false,"code":"INVALID_PASSWORD","error":"Invalide"}""")
                 is LoginActionResult.InvalidInput
+        )
+
+        assertTrue(
+            LeaderboardClient.parsePasswordChangeResponseJson("""{"ok":true}""")
+                is PasswordChangeResult.Success
+        )
+        assertTrue(
+            LeaderboardClient.parsePasswordChangeResponseJson("""{"ok":false,"code":"WRONG_PASSWORD","error":"Incorrect"}""")
+                is PasswordChangeResult.WrongPassword
+        )
+        assertTrue(
+            LeaderboardClient.parsePasswordChangeResponseJson("""{"ok":false,"code":"INVALID_PASSWORD","error":"Trop court"}""")
+                is PasswordChangeResult.InvalidPassword
+        )
+        assertTrue(
+            LeaderboardClient.parsePasswordChangeResponseJson("""{"ok":false,"code":"ACCOUNT_BANNED","error":"Suspendu"}""")
+                is PasswordChangeResult.AccountBanned
         )
     }
 }

@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,20 +32,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -52,11 +55,11 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,14 +68,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -86,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
 import re.ekho.gaming.core.R as CoreR
 import re.ekho.gaming.core.audio.MusicPlaybackState
 import re.ekho.gaming.core.data.BadgeIconKind
@@ -94,7 +103,6 @@ import re.ekho.gaming.core.hub.EkHoGameDefinition
 import re.ekho.gaming.core.hub.GameSummaryStats
 import re.ekho.gaming.core.ui.components.AnimatedThemeBackground
 import re.ekho.gaming.core.ui.components.GamingBadgeEmblem
-import re.ekho.gaming.core.ui.theme.DangerRed
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubState
@@ -125,11 +133,6 @@ fun HubHomeScreen(
     onLoginAccount: (String, String, () -> Unit) -> Unit,
     onPlayGuestOnboarding: () -> Unit,
     onPlayGame: (String) -> Unit,
-    onInstallGame: (String) -> Unit,
-    onUninstallGame: (String) -> Unit,
-    onHideGame: (String) -> Unit,
-    onUnhideGame: (String) -> Unit,
-    onEraseGameSave: (String) -> Unit,
     onToggleMusic: () -> Unit,
     onPreviousMusic: () -> Unit,
     onNextMusic: () -> Unit,
@@ -140,45 +143,30 @@ fun HubHomeScreen(
     onCheckUpdates: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Mes jeux, 1 = Catalogue, 2 = Masqués
+    val coroutineScope = rememberCoroutineScope()
     var selectedGenre by remember { mutableStateOf<String?>(null) }
-    var eraseConfirmTarget by remember { mutableStateOf<EkHoGameDefinition?>(null) }
-    var uninstallConfirmTarget by remember { mutableStateOf<EkHoGameDefinition?>(null) }
-    var hideConfirmTarget by remember { mutableStateOf<EkHoGameDefinition?>(null) }
+    var showFilterMenu by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
 
     BackHandler { showExitConfirm = true }
 
-    val availableGenres = remember {
-        GameRegistry.allGames.map { it.category }.distinct()
+    val activeGames = remember(hubState.hiddenGameIds) {
+        GameRegistry.allGames.filter { it.id !in hubState.hiddenGameIds }
     }
-    val myGames = remember(hubState) {
-        GameRegistry.allGames.filter { it.id in hubState.installedGameIds && it.id !in hubState.hiddenGameIds }
+    val availableGenres = remember(activeGames) {
+        activeGames.map { it.category }.distinct()
     }
-    val catalogGames = remember(hubState) {
-        GameRegistry.allGames.filter { it.id !in hubState.installedGameIds && it.id !in hubState.hiddenGameIds }
+    val visibleGames = remember(activeGames, selectedGenre) {
+        if (selectedGenre != null) {
+            activeGames.filter { it.category == selectedGenre }
+        } else {
+            activeGames
+        }
     }
-    val newCatalogGames = remember(catalogGames) {
-        catalogGames.filter { it.isNew }
-    }
-    val hasNewInCatalog = newCatalogGames.isNotEmpty()
-    val hiddenGames = remember(hubState) {
-        GameRegistry.allGames.filter { it.id in hubState.hiddenGameIds }
-    }
-
-    val tabGames = when (selectedTab) {
-        0 -> myGames
-        1 -> catalogGames
-        else -> hiddenGames
-    }
-    val tabAvailableGenres = remember(tabGames) {
-        tabGames.map { it.category }.distinct()
-    }
-    val visibleGames = if (selectedTab != 2 && selectedGenre != null) {
-        tabGames.filter { it.category == selectedGenre }
-    } else {
-        tabGames
-    }
+    val gamesListState = rememberLazyListState()
+    val canScrollForward by remember { derivedStateOf { gamesListState.canScrollForward } }
+    val canScrollBackward by remember { derivedStateOf { gamesListState.canScrollBackward } }
+    val showScrollbar = canScrollForward || canScrollBackward
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedThemeBackground(theme = theme)
@@ -473,250 +461,340 @@ fun HubHomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 3 Library Filter Tabs
+            // Compact, airy Games Section Header + Filter Dropdown
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                HubTabChip(
-                    label = "Mes jeux (${myGames.size})",
-                    selected = selectedTab == 0,
-                    accent = theme.accentPrimary,
-                    theme = theme,
-                    onClick = {
-                        selectedTab = 0
-                        selectedGenre = null
-                    },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
-                )
-                HubTabChip(
-                    label = "Catalogue (${catalogGames.size})",
-                    selected = selectedTab == 1,
-                    accent = theme.accentSecondary,
-                    theme = theme,
-                    showNotificationDot = hasNewInCatalog && selectedTab != 1,
-                    onClick = {
-                        selectedTab = 1
-                        selectedGenre = null
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                HubTabChip(
-                    label = "Masqués (${hiddenGames.size})",
-                    selected = selectedTab == 2,
-                    accent = theme.highlightGold,
-                    theme = theme,
-                    onClick = {
-                        selectedTab = 2
-                        selectedGenre = null
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (selectedTab != 2 && tabGames.isNotEmpty() && tabAvailableGenres.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item {
-                        HubGenreFilterChip(
-                            label = "Tous",
-                            selected = selectedGenre == null,
-                            accent = theme.accentPrimary,
-                            theme = theme,
-                            onClick = { selectedGenre = null }
-                        )
-                    }
-                    items(tabAvailableGenres) { genre ->
-                        val isGenreSelected = selectedGenre == genre
-                        HubGenreFilterChip(
-                            label = genre,
-                            selected = isGenreSelected,
-                            accent = theme.accentSecondary,
-                            theme = theme,
-                            onClick = {
-                                selectedGenre = if (isGenreSelected) null else genre
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Games Feed
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp)
-            ) {
-                if (selectedTab == 0 && hasNewInCatalog) {
-                    item(key = "hub_new_catalog_banner") {
-                        val dotColor = if (theme.isLight) Color(0xFF047857) else Color(0xFFFACC15)
+                    Text(
+                        text = "Mes jeux (${visibleGames.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = theme.textPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (selectedGenre != null) {
+                        val chipAccent = readableAccentForTheme(theme.accentSecondary, theme.isLight)
                         Surface(
-                            onClick = {
-                                selectedTab = 1
-                                selectedGenre = null
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("hub_new_catalog_banner"),
-                            shape = RoundedCornerShape(16.dp),
-                            color = dotColor.copy(alpha = if (theme.isLight) 0.12f else 0.14f),
-                            border = BorderStroke(1.2.dp, dotColor.copy(alpha = 0.65f))
+                            onClick = { selectedGenre = null },
+                            shape = RoundedCornerShape(50),
+                            color = chipAccent.copy(alpha = if (theme.isLight) 0.14f else 0.18f),
+                            border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.65f))
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFF10B981).copy(alpha = 0.22f),
-                                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.7f))
-                                ) {
-                                    Text(
-                                        text = "NOUVEAU",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (theme.isLight) Color(0xFF047857) else Color(0xFF10B981),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                    )
-                                }
                                 Text(
-                                    text = "Disponible dans Catalogue : ${newCatalogGames.joinToString(", ") { it.title }}",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                                    color = theme.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    text = selectedGenre!!,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = chipAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
                                 )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "Voir",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = dotColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = null,
-                                        tint = dotColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Retirer le filtre",
+                                    tint = chipAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
                             }
                         }
                     }
                 }
-                if (visibleGames.isEmpty()) {
-                    item {
+
+                if (availableGenres.size > 1) {
+                    val filterAccent = readableAccentForTheme(
+                        if (selectedGenre != null) theme.accentSecondary else theme.accentPrimary,
+                        theme.isLight
+                    )
+                    Box {
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = theme.surfaceCard,
-                            border = BorderStroke(1.dp, theme.cardBorder)
+                            onClick = { showFilterMenu = true },
+                            modifier = Modifier.testTag("hub_filter_btn"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selectedGenre != null) {
+                                filterAccent.copy(alpha = if (theme.isLight) 0.14f else 0.18f)
+                            } else if (theme.isLight) {
+                                Color.White
+                            } else {
+                                theme.surfaceCard
+                            },
+                            border = BorderStroke(
+                                width = if (selectedGenre != null) 1.3.dp else 1.dp,
+                                color = if (selectedGenre != null) {
+                                    filterAccent
+                                } else if (theme.isLight) {
+                                    Color(0x470F172A)
+                                } else {
+                                    theme.cardBorder
+                                }
+                            )
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FilterList,
+                                    contentDescription = null,
+                                    tint = filterAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Text(
-                                    text = when {
-                                        selectedTab != 2 && selectedGenre != null -> "Aucun jeu dans la catégorie « $selectedGenre »"
-                                        selectedTab == 0 -> "Aucun jeu actif dans « Mes jeux »"
-                                        selectedTab == 1 -> "Aucun nouveau jeu pour le moment"
-                                        else -> "Aucun jeu masqué."
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = "Filtrer",
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = theme.textPrimary,
-                                    textAlign = TextAlign.Center
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = when {
-                                        selectedTab != 2 && selectedGenre != null -> "Touchez « Tous » pour afficher l'ensemble des genres disponibles."
-                                        selectedTab == 0 -> "Ouvrez l'onglet Catalogue ou Masqués pour ajouter ou réafficher un jeu."
-                                        selectedTab == 1 -> "Surveillez les mises à jour du Hub pour découvrir les prochains jeux !"
-                                        else -> "Ouvrez « Données » en bas de l'accueil pour masquer un jeu sans perdre sa progression."
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showFilterMenu,
+                            onDismissRequest = { showFilterMenu = false },
+                            containerColor = theme.surfaceElevated
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Tous les genres (${activeGames.size})",
+                                        color = if (selectedGenre == null) filterAccent else theme.textPrimary,
+                                        fontWeight = if (selectedGenre == null) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                trailingIcon = if (selectedGenre == null) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = filterAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    selectedGenre = null
+                                    showFilterMenu = false
+                                }
+                            )
+                            availableGenres.forEach { genre ->
+                                val count = activeGames.count { it.category == genre }
+                                val isSelected = selectedGenre == genre
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "$genre ($count)",
+                                            color = if (isSelected) filterAccent else theme.textPrimary,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                        )
                                     },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = theme.textSecondary,
-                                    textAlign = TextAlign.Center
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = filterAccent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        selectedGenre = if (isSelected) null else genre
+                                        showFilterMenu = false
+                                    }
                                 )
-                                if (selectedTab != 2 && selectedGenre != null) {
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Games Feed with Visible Scrollbar & Bottom "Plus de jeux" Scroll Cue
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                LazyColumn(
+                    state = gamesListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(end = if (showScrollbar) 10.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = if (canScrollForward) 44.dp else 14.dp)
+                ) {
+                    if (visibleGames.isEmpty()) {
+                        item {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                color = theme.surfaceCard,
+                                border = BorderStroke(1.dp, theme.cardBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (selectedGenre != null) {
+                                            "Aucun jeu dans la catégorie « $selectedGenre »"
+                                        } else {
+                                            "Tous les jeux sont actuellement masqués"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = theme.textPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = if (selectedGenre != null) {
+                                            "Retirez le filtre pour revoir tous vos jeux."
+                                        } else {
+                                            "Ouvrez « Données » en bas de l'accueil pour réafficher vos jeux."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = theme.textSecondary,
+                                        textAlign = TextAlign.Center
+                                    )
                                     Spacer(modifier = Modifier.height(12.dp))
                                     OutlinedButton(
-                                        onClick = { selectedGenre = null },
+                                        onClick = {
+                                            if (selectedGenre != null) selectedGenre = null else onOpenData()
+                                        },
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(1.dp, theme.accentPrimary.copy(alpha = 0.7f))
                                     ) {
-                                        Text("Afficher tous les genres")
-                                    }
-                                } else if (selectedTab == 1) {
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    val catalogUpdateAccent = readableAccentForTheme(theme.accentPrimary, theme.isLight)
-                                    OutlinedButton(
-                                        onClick = onCheckUpdates,
-                                        enabled = !isCheckingUpdate,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.2.dp, catalogUpdateAccent.copy(alpha = 0.75f))
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SystemUpdate,
-                                            contentDescription = null,
-                                            tint = catalogUpdateAccent,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isCheckingUpdate) "Vérification..." else "Vérifier les mises à jour",
-                                            color = theme.textPrimary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Text(if (selectedGenre != null) "Afficher tous les genres" else "Ouvrir Données")
                                     }
                                 }
                             }
                         }
-                    }
-                } else {
-                    items(visibleGames, key = { it.id }) { game ->
-                        val isInstalled = game.id in hubState.installedGameIds
-                        val isHidden = game.id in hubState.hiddenGameIds
-                        val stats = gameStats[game.id] ?: GameSummaryStats(
-                            maxStars = game.maxStars,
-                            totalBadges = game.badgeCount
-                        )
-                        HubGameCard(
-                            game = game,
-                            stats = stats,
-                            theme = theme,
-                            isInstalled = isInstalled,
-                            isHidden = isHidden,
-                            allowManagement = (selectedTab == 1),
-                            isPreinstalled = GameRegistry.isPreinstalled(game.id),
-                            onPlay = { onPlayGame(game.id) },
-                            onInstall = { onInstallGame(game.id) },
-                            onRequestUninstall = { uninstallConfirmTarget = game },
-                            onRequestHide = { hideConfirmTarget = game },
-                            onUnhide = { onUnhideGame(game.id) },
-                            onRequestEraseSave = { eraseConfirmTarget = game },
-                            onCategoryClick = {
-                                if (selectedTab != 2) {
+                    } else {
+                        items(visibleGames, key = { it.id }) { game ->
+                            val stats = gameStats[game.id] ?: GameSummaryStats(
+                                maxStars = game.maxStars,
+                                totalBadges = game.badgeCount
+                            )
+                            HubGameCard(
+                                game = game,
+                                stats = stats,
+                                theme = theme,
+                                onPlay = { onPlayGame(game.id) },
+                                onCategoryClick = {
                                     selectedGenre = if (selectedGenre == game.category) null else game.category
                                 }
-                            }
+                            )
+                        }
+                    }
+                }
+
+                if (showScrollbar) {
+                    val thumbColor = if (theme.isLight) theme.accentPrimary.copy(alpha = 0.85f) else Color(0xFFFACC15).copy(alpha = 0.85f)
+                    val trackColor = if (theme.isLight) Color(0x1F0F172A) else Color.White.copy(alpha = 0.14f)
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(4.dp)
+                            .fillMaxHeight()
+                            .padding(vertical = 6.dp)
+                    ) {
+                        val layoutInfo = gamesListState.layoutInfo
+                        val totalItems = layoutInfo.totalItemsCount.coerceAtLeast(1)
+                        val visibleItems = layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                        val trackHeight = size.height
+                        val thumbFraction = (visibleItems.toFloat() / totalItems.toFloat()).coerceIn(0.22f, 0.88f)
+                        val thumbHeight = (trackHeight * thumbFraction).coerceAtLeast(24.dp.toPx())
+                        val firstIndex = gamesListState.firstVisibleItemIndex
+                        val firstItemSize = layoutInfo.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1) ?: 1
+                        val scrollOffsetFraction = gamesListState.firstVisibleItemScrollOffset.toFloat() / firstItemSize.toFloat()
+                        val maxStart = (totalItems - visibleItems).coerceAtLeast(1).toFloat()
+                        val progress = ((firstIndex + scrollOffsetFraction) / maxStart).coerceIn(0f, 1f)
+                        val thumbTop = (trackHeight - thumbHeight) * progress
+                        val radius = CornerRadius(size.width / 2f, size.width / 2f)
+
+                        drawRoundRect(
+                            color = trackColor,
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, trackHeight),
+                            cornerRadius = radius
                         )
+                        drawRoundRect(
+                            color = thumbColor,
+                            topLeft = Offset(0f, thumbTop),
+                            size = Size(size.width, thumbHeight),
+                            cornerRadius = radius
+                        )
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = canScrollForward,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                ) {
+                    val cueAccent = if (theme.isLight) theme.accentPrimary else Color(0xFFFACC15)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, theme.bgBottom.copy(alpha = 0.92f))
+                                )
+                            )
+                            .padding(top = 18.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Surface(
+                            onClick = {
+                                coroutineScope.launch {
+                                    val nextIdx = (gamesListState.firstVisibleItemIndex + 1)
+                                        .coerceAtMost((visibleGames.size - 1).coerceAtLeast(0))
+                                    gamesListState.animateScrollToItem(nextIdx)
+                                }
+                            },
+                            modifier = Modifier.testTag("hub_scroll_more_cue"),
+                            shape = RoundedCornerShape(50),
+                            color = theme.surfaceElevated.copy(alpha = 0.96f),
+                            border = BorderStroke(1.dp, cueAccent.copy(alpha = 0.72f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = cueAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Plus de jeux",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = theme.textPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -809,93 +887,6 @@ fun HubHomeScreen(
             )
         }
 
-        uninstallConfirmTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { uninstallConfirmTarget = null },
-                containerColor = theme.surfaceElevated,
-                title = {
-                    Text("Retirer ${target.title} ?", color = theme.textPrimary)
-                },
-                text = {
-                    Text(
-                        "Le jeu sera retiré de « Mes jeux », mais votre sauvegarde sera conservée. Vous pourrez le réinstaller à tout moment depuis le Catalogue.",
-                        color = theme.textSecondary
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        onUninstallGame(target.id)
-                        uninstallConfirmTarget = null
-                    }) {
-                        Text("Retirer", color = DangerRed, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { uninstallConfirmTarget = null }) {
-                        Text("Annuler", color = theme.accentPrimary)
-                    }
-                }
-            )
-        }
-
-        hideConfirmTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { hideConfirmTarget = null },
-                containerColor = theme.surfaceElevated,
-                title = {
-                    Text("Masquer ${target.title} ?", color = theme.textPrimary)
-                },
-                text = {
-                    Text(
-                        "Le jeu sera masqué de « Mes jeux » et du « Catalogue » sans perdre votre sauvegarde. Vous pourrez le réafficher à tout moment dans l'onglet Masqués.",
-                        color = theme.textSecondary
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        onHideGame(target.id)
-                        hideConfirmTarget = null
-                    }) {
-                        Text("Masquer", color = theme.accentSecondary, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { hideConfirmTarget = null }) {
-                        Text("Annuler", color = theme.accentPrimary)
-                    }
-                }
-            )
-        }
-
-        eraseConfirmTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { eraseConfirmTarget = null },
-                containerColor = theme.surfaceElevated,
-                title = {
-                    Text("Effacer la sauvegarde de ${target.title} ?", color = theme.textPrimary)
-                },
-                text = {
-                    Text(
-                        "Tous les niveaux débloqués, étoiles, records et badges de ${target.title} seront supprimés sur cet appareil. Le Hub et les autres jeux ne seront pas affectés.",
-                        color = theme.textSecondary
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        onEraseGameSave(target.id)
-                        eraseConfirmTarget = null
-                    }) {
-                        Text("Effacer", color = DangerRed, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { eraseConfirmTarget = null }) {
-                        Text("Annuler", color = theme.accentPrimary)
-                    }
-                }
-            )
-        }
-
         if (showExitConfirm) {
             AlertDialog(
                 onDismissRequest = { showExitConfirm = false },
@@ -935,134 +926,11 @@ private fun readableAccentForTheme(rawAccent: Color, isLightTheme: Boolean): Col
 }
 
 @Composable
-private fun HubTabChip(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    theme: GameTheme,
-    showNotificationDot: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val effectiveAccent = readableAccentForTheme(accent, theme.isLight)
-    val bgColor = when {
-        theme.isLight && selected -> effectiveAccent
-        theme.isLight -> Color.White
-        selected -> effectiveAccent.copy(alpha = 0.22f)
-        else -> theme.surfaceCard
-    }
-    val borderColor = when {
-        selected -> effectiveAccent
-        theme.isLight -> Color(0x470F172A)
-        else -> theme.cardBorder
-    }
-    val textColor = when {
-        theme.isLight && selected -> Color.White
-        theme.isLight -> Color(0xFF334155)
-        selected -> theme.textPrimary
-        else -> theme.textSecondary
-    }
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(42.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = bgColor,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else if (theme.isLight) 1.2.dp else 1.dp,
-            color = borderColor
-        )
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                if (showNotificationDot) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (theme.isLight) Color(0xFF10B981) else Color(0xFFFACC15))
-                    )
-                }
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = textColor,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HubGenreFilterChip(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    theme: GameTheme,
-    onClick: () -> Unit
-) {
-    val effectiveAccent = readableAccentForTheme(accent, theme.isLight)
-    val bgColor = when {
-        theme.isLight && selected -> effectiveAccent
-        theme.isLight -> Color.White
-        selected -> effectiveAccent.copy(alpha = 0.22f)
-        else -> theme.surfaceCard
-    }
-    val borderColor = when {
-        selected -> effectiveAccent
-        theme.isLight -> Color(0x470F172A)
-        else -> theme.cardBorder
-    }
-    val textColor = when {
-        theme.isLight && selected -> Color.White
-        theme.isLight -> Color(0xFF334155)
-        selected -> theme.textPrimary
-        else -> theme.textSecondary
-    }
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.height(34.dp),
-        shape = RoundedCornerShape(50),
-        color = bgColor,
-        border = BorderStroke(
-            width = if (selected) 1.4.dp else if (theme.isLight) 1.2.dp else 1.dp,
-            color = borderColor
-        )
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = textColor,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}
-
-@Composable
 private fun HubGameCard(
     game: EkHoGameDefinition,
     stats: GameSummaryStats,
     theme: GameTheme,
-    isInstalled: Boolean,
-    isHidden: Boolean,
-    allowManagement: Boolean,
-    isPreinstalled: Boolean,
     onPlay: () -> Unit,
-    onInstall: () -> Unit,
-    onRequestUninstall: () -> Unit,
-    onRequestHide: () -> Unit,
-    onUnhide: () -> Unit,
-    onRequestEraseSave: () -> Unit,
     onCategoryClick: () -> Unit
 ) {
     val accent = readableAccentForTheme(Color(game.accentPrimaryHex), theme.isLight)
@@ -1113,7 +981,7 @@ private fun HubGameCard(
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
-                        if (game.isNew && !isInstalled && !isHidden) {
+                        if (game.isNew) {
                             val newCol = Color(0xFF10B981)
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -1173,182 +1041,30 @@ private fun HubGameCard(
                 }
             }
 
-            if (!isInstalled && stats.hasSavedData) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = theme.positiveAccent.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, theme.positiveAccent.copy(alpha = 0.5f))
-                ) {
-                    Text(
-                        text = "Sauvegarde conservée (${stats.totalStars} ★ • Niv. ${stats.highestUnlockedLevel})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = theme.positiveAccent,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (isHidden) {
-                OutlinedButton(
-                    onClick = onUnhide,
-                    modifier = Modifier.fillMaxWidth().height(38.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    border = BorderStroke(1.dp, theme.accentPrimary.copy(alpha = 0.65f))
-                ) {
-                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Réafficher dans le Hub", style = MaterialTheme.typography.labelLarge)
-                }
-            } else if (!allowManagement) {
-                Button(
-                    onClick = onPlay,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .testTag("hub_play_${game.id}"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = playButtonContainer,
-                        contentColor = playButtonContent
-                    )
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Jouer à ${game.title}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            } else if (isInstalled) {
-                Button(
-                    onClick = onPlay,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .testTag("hub_play_${game.id}"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = playButtonContainer,
-                        contentColor = playButtonContent
-                    )
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Jouer à ${game.title}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (!isPreinstalled) {
-                        OutlinedButton(
-                            onClick = onRequestUninstall,
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            border = BorderStroke(1.dp, theme.cardBorder)
-                        ) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Retirer", fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onRequestHide,
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        border = BorderStroke(1.dp, theme.cardBorder)
-                    ) {
-                        Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Masquer", fontSize = 12.sp, maxLines = 1)
-                    }
-                    if (stats.hasSavedData) {
-                        OutlinedButton(
-                            onClick = onRequestEraseSave,
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
-                        ) {
-                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Effacer", fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
-                }
-            } else {
-                Button(
-                    onClick = onInstall,
-                    modifier = Modifier.fillMaxWidth().height(38.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = theme.accentPrimary,
-                        contentColor = theme.onAccentPrimary
-                    )
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (stats.hasSavedData) "Réinstaller" else "Installer",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onRequestHide,
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        border = BorderStroke(1.dp, theme.cardBorder)
-                    ) {
-                        Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Masquer", fontSize = 12.sp, maxLines = 1)
-                    }
-                    if (stats.hasSavedData) {
-                        OutlinedButton(
-                            onClick = onRequestEraseSave,
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
-                        ) {
-                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Effacer", fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
-                }
+            Button(
+                onClick = onPlay,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .testTag("hub_play_${game.id}"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = playButtonContainer,
+                    contentColor = playButtonContent
+                )
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Jouer à ${game.title}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

@@ -51,15 +51,18 @@ class HubUnitTest {
     @Test
     fun freshInstallDefaultsAndVolumes() = runTest {
         val state = hubRepository.hubStateFlow.first()
-        assertEquals(setOf(GameRegistry.GAME_ASTRASTACK, GameRegistry.GAME_PRISMBREAK), state.installedGameIds)
+        assertEquals(
+            setOf(GameRegistry.GAME_ASTRASTACK, GameRegistry.GAME_PRISMBREAK, GameRegistry.GAME_PACNOVA),
+            state.installedGameIds
+        )
         assertTrue(state.hiddenGameIds.isEmpty())
         assertEquals(HubRepository.THEME_AUTO, state.selectedThemeId)
         assertEquals(0.4f, state.musicVolume, 0.001f)
         assertEquals(0.85f, state.soundVolume, 0.001f)
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_ASTRASTACK))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PRISMBREAK))
-        assertFalse(GameRegistry.isPreinstalled(GameRegistry.GAME_PACNOVA))
-        assertFalse(GameRegistry.GAME_PACNOVA in state.installedGameIds)
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PACNOVA))
+        assertTrue(GameRegistry.GAME_PACNOVA in state.installedGameIds)
         assertFalse(GameRegistry.isPreinstalled("future_downloadable_game"))
         assertEquals(listOf("Puzzle", "Casse-Briques", "Labyrinthe"), GameRegistry.allGames.map { it.category }.distinct())
     }
@@ -94,6 +97,7 @@ class HubUnitTest {
 
         hubRepository.uninstallGame(GameRegistry.GAME_ASTRASTACK)
         hubRepository.uninstallGame(GameRegistry.GAME_PRISMBREAK)
+        hubRepository.uninstallGame(GameRegistry.GAME_PACNOVA)
 
         val stateAfterUninstall = hubRepository.hubStateFlow.first()
         assertTrue(stateAfterUninstall.installedGameIds.isEmpty())
@@ -218,7 +222,7 @@ class HubUnitTest {
 
         val restoredHub = hubRepository.hubStateFlow.first()
         assertEquals(0.62f, restoredHub.musicVolume, 0.001f)
-        assertEquals(setOf(GameRegistry.GAME_ASTRASTACK), restoredHub.installedGameIds)
+        assertEquals(setOf(GameRegistry.GAME_ASTRASTACK, GameRegistry.GAME_PACNOVA), restoredHub.installedGameIds)
         assertEquals(3, astraRepository.progressFlow.first().totalStars)
         assertEquals(SoundTimbre.RETRO_SYNTH, astraRepository.progressFlow.first().soundPackOverride)
         assertEquals(2, prismRepository.progressFlow.first().totalStars)
@@ -445,10 +449,7 @@ class HubUnitTest {
     }
 
     @Test
-    fun catalogueGameCanInstallUninstallKeepingSaveAndSurviveBackup() = runTest {
-        assertFalse(GameRegistry.GAME_PACNOVA in hubRepository.hubStateFlow.first().installedGameIds)
-
-        hubRepository.installGame(GameRegistry.GAME_PACNOVA)
+    fun hideUnhidePacNovaKeepsSaveAndSurvivesBackup() = runTest {
         assertTrue(GameRegistry.GAME_PACNOVA in hubRepository.hubStateFlow.first().installedGameIds)
 
         pacNovaRepository.recordCampaignVictory(
@@ -459,14 +460,14 @@ class HubUnitTest {
             ghostsEaten = 7
         )
 
-        // Uninstall keeps saved PacNova progress intact
-        hubRepository.uninstallGame(GameRegistry.GAME_PACNOVA)
-        assertFalse(GameRegistry.GAME_PACNOVA in hubRepository.hubStateFlow.first().installedGameIds)
+        // Hiding keeps saved PacNova progress intact
+        hubRepository.hideGame(GameRegistry.GAME_PACNOVA)
+        assertTrue(GameRegistry.GAME_PACNOVA in hubRepository.hubStateFlow.first().hiddenGameIds)
         assertEquals(3, pacNovaRepository.progressFlow.first().totalStars)
 
-        // Reinstall restores access to the existing save immediately
-        hubRepository.installGame(GameRegistry.GAME_PACNOVA)
-        assertTrue(GameRegistry.GAME_PACNOVA in hubRepository.hubStateFlow.first().installedGameIds)
+        // Unhiding restores access to the existing save immediately
+        hubRepository.unhideGame(GameRegistry.GAME_PACNOVA)
+        assertFalse(GameRegistry.GAME_PACNOVA in hubRepository.hubStateFlow.first().hiddenGameIds)
         assertEquals(2, pacNovaRepository.progressFlow.first().highestUnlockedLevel)
     }
 }

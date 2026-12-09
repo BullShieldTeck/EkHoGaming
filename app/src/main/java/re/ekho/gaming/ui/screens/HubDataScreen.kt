@@ -99,7 +99,7 @@ fun HubDataScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Masquez un jeu, retirez un jeu téléchargé ou effacez sa progression.",
+                text = "Masquez un jeu de l'accueil, réaffichez-le ou effacez sa progression.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = theme.textSecondary
             )
@@ -144,23 +144,17 @@ fun HubDataScreen(
                 contentPadding = PaddingValues(top = 2.dp, bottom = 14.dp)
             ) {
                 items(GameRegistry.allGames, key = { it.id }) { game ->
-                    val isInstalled = game.id in hubState.installedGameIds
                     val isHidden = game.id in hubState.hiddenGameIds
-                    val isPreinstalled = GameRegistry.isPreinstalled(game.id)
                     val stats = gameStats[game.id] ?: GameSummaryStats(
                         maxStars = game.maxStars,
                         totalBadges = game.badgeCount
                     )
 
-                    val statusLabel = when {
-                        isHidden -> "Masqué"
-                        isInstalled -> "Installé"
-                        else -> "Non installé"
-                    }
-                    val statusColor = when {
-                        isHidden -> if (theme.isLight) Color(0xFFB45309) else theme.highlightGold
-                        isInstalled -> theme.positiveAccent
-                        else -> theme.textSecondary
+                    val statusLabel = if (isHidden) "Masqué" else "Visible"
+                    val statusColor = if (isHidden) {
+                        if (theme.isLight) Color(0xFFB45309) else theme.highlightGold
+                    } else {
+                        theme.positiveAccent
                     }
                     val secondaryBorder = if (theme.isLight) Color(0x3D0F172A) else theme.cardBorder
 
@@ -280,30 +274,6 @@ fun HubDataScreen(
                                     }
                                 }
 
-                                if (isInstalled && !isPreinstalled) {
-                                    OutlinedButton(
-                                        onClick = { uninstallConfirmTarget = game },
-                                        modifier = Modifier.weight(1f).height(38.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                        border = BorderStroke(1.dp, secondaryBorder)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = theme.textPrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = "Retirer",
-                                            color = theme.textPrimary,
-                                            fontSize = 12.sp,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-
                                 OutlinedButton(
                                     onClick = { eraseConfirmTarget = game },
                                     enabled = stats.hasSavedData,
@@ -356,7 +326,7 @@ fun HubDataScreen(
                 title = { Text("Masquer ${target.title} ?", color = theme.textPrimary) },
                 text = {
                     Text(
-                        "${target.title} sera déplacé dans l'onglet « Masqués ». Votre progression est conservée et vous pourrez le réafficher à tout moment.",
+                        "${target.title} n'apparaîtra plus sur l'accueil du Hub. Votre progression est conservée et vous pourrez le réafficher à tout moment ici dans Données.",
                         color = theme.textSecondary
                     )
                 },
@@ -371,33 +341,6 @@ fun HubDataScreen(
                 dismissButton = {
                     TextButton(onClick = { hideConfirmTarget = null }) {
                         Text("Annuler", color = theme.textSecondary)
-                    }
-                }
-            )
-        }
-
-        uninstallConfirmTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { uninstallConfirmTarget = null },
-                containerColor = theme.surfaceElevated,
-                title = { Text("Retirer ${target.title} ?", color = theme.textPrimary) },
-                text = {
-                    Text(
-                        "Le jeu sera retiré de « Mes jeux », mais votre sauvegarde sera conservée. Vous pourrez le réinstaller à tout moment depuis le Catalogue.",
-                        color = theme.textSecondary
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        onUninstallGame(target.id)
-                        uninstallConfirmTarget = null
-                    }) {
-                        Text("Retirer", color = DangerRed, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { uninstallConfirmTarget = null }) {
-                        Text("Annuler", color = theme.accentPrimary)
                     }
                 }
             )

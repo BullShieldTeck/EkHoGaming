@@ -1,5 +1,7 @@
 package re.ekho.gaming.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -23,19 +25,26 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,8 +69,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,13 +111,16 @@ fun HubLeaderboardScreen(
     onRegisterAccount: (String, String, () -> Unit) -> Unit,
     onLoginAccount: (String, String, () -> Unit) -> Unit,
     onRenamePseudo: (String, () -> Unit) -> Unit,
+    onChangePassword: (String, String, String, () -> Unit) -> Unit,
     onDisableLeaderboard: (Boolean, () -> Unit) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
 
     var showAuthDialogTab by remember { mutableStateOf<AccountAuthTab?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
     var showOfflineDialog by remember { mutableStateOf(false) }
     var pseudoDraft by remember { mutableStateOf("") }
 
@@ -324,22 +340,40 @@ fun HubLeaderboardScreen(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 border = BorderStroke(1.dp, lightBorder)
                             ) {
-                                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(5.dp))
-                                Text("Modifier", fontSize = 12.sp, maxLines = 1)
+                                Text("Pseudo", fontSize = 12.sp, maxLines = 1)
                             }
                             OutlinedButton(
-                                onClick = { showOfflineDialog = true },
-                                modifier = Modifier.weight(1f).height(38.dp),
+                                onClick = {
+                                    onClearPseudoError()
+                                    showPasswordDialog = true
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .testTag("leaderboard_password_btn"),
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.55f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
+                                border = BorderStroke(1.dp, lightBorder)
                             ) {
-                                Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(5.dp))
-                                Text("Hors-ligne", fontSize = 12.sp, maxLines = 1)
+                                Text("Mot de passe", fontSize = 12.sp, maxLines = 1)
                             }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { showOfflineDialog = true },
+                            modifier = Modifier.fillMaxWidth().height(36.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
+                        ) {
+                            Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Passer hors-ligne", fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
@@ -715,6 +749,222 @@ fun HubLeaderboardScreen(
                         onClick = {
                             onClearPseudoError()
                             showRenameDialog = false
+                        },
+                        enabled = !isSavingPseudo
+                    ) {
+                        Text("Annuler", color = theme.textSecondary)
+                    }
+                }
+            )
+        }
+
+        if (showPasswordDialog) {
+            var currentPw by remember { mutableStateOf("") }
+            var newPw by remember { mutableStateOf("") }
+            var confirmPw by remember { mutableStateOf("") }
+            var pwVisible by remember { mutableStateOf(false) }
+
+            val newValid = LeaderboardValidator.isValidPassword(newPw)
+            val matchValid = newPw == confirmPw
+            val canSavePw = !isSavingPseudo &&
+                LeaderboardValidator.isValidPassword(currentPw) &&
+                newValid &&
+                matchValid &&
+                newPw != currentPw
+
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isSavingPseudo) {
+                        onClearPseudoError()
+                        showPasswordDialog = false
+                    }
+                },
+                containerColor = theme.surfaceElevated,
+                title = {
+                    Text(
+                        text = "Modifier le mot de passe",
+                        color = theme.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Votre mot de passe reste chiffré avant l'envoi (6 caractères minimum).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = theme.textSecondary
+                        )
+                        val visual = if (pwVisible) VisualTransformation.None else PasswordVisualTransformation()
+                        val fieldColors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = theme.textPrimary,
+                            unfocusedTextColor = theme.textPrimary,
+                            focusedBorderColor = theme.accentPrimary,
+                            unfocusedBorderColor = lightBorder,
+                            focusedLabelColor = theme.accentPrimary
+                        )
+                        OutlinedTextField(
+                            value = currentPw,
+                            onValueChange = {
+                                if (it.length <= LeaderboardValidator.MAX_PASSWORD_LENGTH) {
+                                    currentPw = it
+                                    if (pseudoError != null) onClearPseudoError()
+                                }
+                            },
+                            singleLine = true,
+                            enabled = !isSavingPseudo,
+                            visualTransformation = visual,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            label = { Text("Mot de passe actuel") },
+                            trailingIcon = {
+                                IconButton(onClick = { pwVisible = !pwVisible }) {
+                                    Icon(
+                                        imageVector = if (pwVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = null,
+                                        tint = theme.textSecondary
+                                    )
+                                }
+                            },
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("leaderboard_current_pw_input")
+                        )
+                        OutlinedTextField(
+                            value = newPw,
+                            onValueChange = {
+                                if (it.length <= LeaderboardValidator.MAX_PASSWORD_LENGTH) {
+                                    newPw = it
+                                    if (pseudoError != null) onClearPseudoError()
+                                }
+                            },
+                            singleLine = true,
+                            enabled = !isSavingPseudo,
+                            visualTransformation = visual,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            label = { Text("Nouveau mot de passe") },
+                            supportingText = {
+                                val msg = when {
+                                    newPw.isNotEmpty() && newPw == currentPw -> "Doit être différent de l'actuel"
+                                    newPw.isNotEmpty() && !newValid -> "Minimum ${LeaderboardValidator.MIN_PASSWORD_LENGTH} caractères"
+                                    else -> "6 caractères minimum"
+                                }
+                                Text(msg, color = theme.textSecondary)
+                            },
+                            isError = newPw.isNotEmpty() && (!newValid || newPw == currentPw),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("leaderboard_new_pw_input")
+                        )
+                        OutlinedTextField(
+                            value = confirmPw,
+                            onValueChange = {
+                                if (it.length <= LeaderboardValidator.MAX_PASSWORD_LENGTH) {
+                                    confirmPw = it
+                                    if (pseudoError != null) onClearPseudoError()
+                                }
+                            },
+                            singleLine = true,
+                            enabled = !isSavingPseudo,
+                            visualTransformation = visual,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            label = { Text("Confirmer le nouveau") },
+                            isError = confirmPw.isNotEmpty() && !matchValid,
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("leaderboard_confirm_pw_input")
+                        )
+
+                        if (!pseudoError.isNullOrBlank()) {
+                            Text(
+                                text = pseudoError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DangerRed,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (showAuthSupportContact && !pseudoError.isNullOrBlank()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = theme.surfaceCard,
+                                border = BorderStroke(1.dp, lightBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Mot de passe oublié ? Contactez le support :",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = theme.textSecondary
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/message/G5VZMORW65IQI1")))
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f).height(36.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("WhatsApp", fontSize = 11.sp, color = Color(0xFF10B981), fontWeight = FontWeight.SemiBold)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val subj = Uri.encode("EkHo Gaming - Mot de passe oublié (${hubState.playerPseudo})")
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:contact@ekho.re?subject=$subj")))
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f).height(36.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(14.dp), tint = theme.accentPrimary)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("E-mail", fontSize = 11.sp, color = theme.textPrimary, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (isSavingPseudo) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = "Mise à jour sécurisée...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = theme.textSecondary
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onChangePassword(currentPw, newPw, confirmPw) {
+                                showPasswordDialog = false
+                            }
+                        },
+                        enabled = canSavePw,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = theme.accentPrimary,
+                            contentColor = theme.onAccentPrimary
+                        )
+                    ) {
+                        Text("Enregistrer", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            onClearPseudoError()
+                            showPasswordDialog = false
                         },
                         enabled = !isSavingPseudo
                     ) {

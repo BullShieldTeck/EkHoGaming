@@ -56,6 +56,16 @@ sealed interface LoginActionResult {
     data class Error(val message: String) : LoginActionResult
 }
 
+sealed interface PasswordChangeResult {
+    data object Success : PasswordChangeResult
+    data class WrongPassword(val message: String) : PasswordChangeResult
+    data class InvalidPassword(val message: String) : PasswordChangeResult
+    data class AccountBanned(val message: String) : PasswordChangeResult
+    data object NoInternet : PasswordChangeResult
+    data object NotConfigured : PasswordChangeResult
+    data class Error(val message: String) : PasswordChangeResult
+}
+
 object LeaderboardValidator {
     const val MIN_PSEUDO_LENGTH = 3
     const val MAX_PSEUDO_LENGTH = 16

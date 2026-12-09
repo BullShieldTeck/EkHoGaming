@@ -138,11 +138,6 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onPlayGuestOnboarding = { viewModel.chooseGuestOnboarding() },
                                     onPlayGame = { id -> viewModel.launchGame(id) },
-                                    onInstallGame = { id -> viewModel.installGame(id) },
-                                    onUninstallGame = { id -> viewModel.uninstallGame(id) },
-                                    onHideGame = { id -> viewModel.hideGame(id) },
-                                    onUnhideGame = { id -> viewModel.unhideGame(id) },
-                                    onEraseGameSave = { id -> viewModel.eraseGameSave(id) },
                                     onToggleMusic = { viewModel.toggleMusic() },
                                     onPreviousMusic = { viewModel.previousMusic() },
                                     onNextMusic = { viewModel.nextMusic() },
@@ -232,6 +227,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onRenamePseudo = { pseudo, onDone ->
                                 viewModel.renamePlayerPseudo(pseudo, onDone)
+                            },
+                            onChangePassword = { currentPw, newPw, confirmPw, onDone ->
+                                viewModel.changeAccountPassword(currentPw, newPw, confirmPw, onDone)
                             },
                             onDisableLeaderboard = { deleteOnline, onDone ->
                                 viewModel.disableLeaderboard(deleteOnline, onDone)

@@ -40,6 +40,7 @@ import re.ekho.gaming.core.leaderboard.LeaderboardLocalCache
 import re.ekho.gaming.core.leaderboard.LeaderboardMode
 import re.ekho.gaming.core.leaderboard.LeaderboardValidator
 import re.ekho.gaming.core.leaderboard.LoginActionResult
+import re.ekho.gaming.core.leaderboard.PasswordChangeResult
 import re.ekho.gaming.core.leaderboard.PseudoActionResult
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.core.ui.theme.GameThemes
@@ -967,6 +968,89 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     _pseudoError.value = "Classement non configuré."
                 }
                 is PseudoActionResult.Error -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+            }
+        }
+    }
+
+    fun changeAccountPassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        val hub = hubState.value
+        if (!hub.leaderboardEnabled || hub.playerId.isBlank()) {
+            _pseudoError.value = "Connectez-vous d'abord à un compte."
+            return
+        }
+        if (!LeaderboardValidator.isValidPassword(currentPassword)) {
+            _pseudoError.value = "Saisissez votre mot de passe actuel (6 caractères minimum)."
+            return
+        }
+        if (!LeaderboardValidator.isValidPassword(newPassword)) {
+            _pseudoError.value = "Le nouveau mot de passe doit contenir entre ${LeaderboardValidator.MIN_PASSWORD_LENGTH} et ${LeaderboardValidator.MAX_PASSWORD_LENGTH} caractères."
+            return
+        }
+        if (newPassword != confirmPassword) {
+            _pseudoError.value = "La confirmation ne correspond pas au nouveau mot de passe."
+            return
+        }
+        if (newPassword == currentPassword) {
+            _pseudoError.value = "Le nouveau mot de passe doit être différent de l'actuel."
+            return
+        }
+        if (BuildConfig.LEADERBOARD_URL.isBlank() || BuildConfig.LEADERBOARD_SECRET.isBlank()) {
+            _pseudoError.value = "Serveur de classement non configuré dans cette version."
+            return
+        }
+        if (_isSavingPseudo.value) return
+
+        viewModelScope.launch {
+            _isSavingPseudo.value = true
+            _pseudoError.value = null
+            _showAuthSupportContact.value = false
+            val result = LeaderboardClient.changePassword(
+                context = appContext,
+                baseUrl = BuildConfig.LEADERBOARD_URL,
+                secret = BuildConfig.LEADERBOARD_SECRET,
+                playerId = hub.playerId,
+                currentPassword = currentPassword,
+                newPassword = newPassword,
+                userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+            )
+            when (result) {
+                PasswordChangeResult.Success -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = null
+                    _statusBanner.value = "Mot de passe modifié avec succès !"
+                    onSuccess()
+                }
+                is PasswordChangeResult.WrongPassword -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                    _showAuthSupportContact.value = true
+                }
+                is PasswordChangeResult.InvalidPassword -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                }
+                is PasswordChangeResult.AccountBanned -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = result.message
+                    _showAuthSupportContact.value = true
+                }
+                PasswordChangeResult.NoInternet -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Connexion Internet requise pour modifier le mot de passe."
+                }
+                PasswordChangeResult.NotConfigured -> {
+                    _isSavingPseudo.value = false
+                    _pseudoError.value = "Classement non configuré."
+                }
+                is PasswordChangeResult.Error -> {
                     _isSavingPseudo.value = false
                     _pseudoError.value = result.message
                 }

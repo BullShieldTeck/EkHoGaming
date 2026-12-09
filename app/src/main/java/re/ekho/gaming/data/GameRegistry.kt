@@ -20,15 +20,9 @@ object GameRegistry {
         PacNovaGameMeta.definition
     )
 
-    val defaultInstalledIds: Set<String> = setOf(
-        GAME_ASTRASTACK,
-        GAME_PRISMBREAK
-    )
+    val defaultInstalledIds: Set<String> = allGames.map { it.id }.toSet()
 
-    val preinstalledGameIds: Set<String> = setOf(
-        GAME_ASTRASTACK,
-        GAME_PRISMBREAK
-    )
+    val preinstalledGameIds: Set<String> = allGames.map { it.id }.toSet()
 
     fun isPreinstalled(gameId: String): Boolean = gameId in preinstalledGameIds
 
