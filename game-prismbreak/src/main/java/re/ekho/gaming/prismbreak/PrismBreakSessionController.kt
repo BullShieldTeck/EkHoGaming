@@ -144,11 +144,11 @@ class PrismBreakSessionController(
     init {
         currentScreenJob = scope.launch {
             launch {
-                combine(activeTheme, bridge.sharedAudio) { theme, audio ->
-                    Pair(theme, audio)
-                }.collect { (theme, audio) ->
+                combine(activeTheme, progress) { theme, prog ->
+                    Pair(theme, prog)
+                }.collect { (theme, prog) ->
                     gameEngine.updateTheme(theme)
-                    bridge.soundEngine.activeTimbre = audio.soundPackOverride ?: theme.soundTimbre
+                    bridge.soundEngine.activeTimbre = prog.soundPackOverride ?: theme.soundTimbre
                 }
             }
             launch {
@@ -473,7 +473,6 @@ class PrismBreakSessionController(
     }
 
     fun previewSoundTimbre(timbre: SoundTimbre) {
-        val old = bridge.soundEngine.activeTimbre
         val wasEnabled = bridge.soundEngine.enabled
         bridge.soundEngine.enabled = true
         bridge.soundEngine.activeTimbre = timbre
@@ -483,12 +482,14 @@ class PrismBreakSessionController(
                 kotlinx.coroutines.delay(220)
             }
             bridge.soundEngine.enabled = wasEnabled
-            val currentOverride = bridge.sharedAudio.value.soundPackOverride
+            val currentOverride = progress.value.soundPackOverride
             bridge.soundEngine.activeTimbre = currentOverride ?: activeTheme.value.soundTimbre
-            if (bridge.soundEngine.activeTimbre != old && currentOverride == null) {
-                bridge.soundEngine.activeTimbre = activeTheme.value.soundTimbre
-            }
         }
+    }
+
+    fun setSoundPackOverride(timbre: SoundTimbre?) {
+        bridge.soundEngine.activeTimbre = timbre ?: activeTheme.value.soundTimbre
+        scope.launch { repository.setSoundPackOverride(timbre) }
     }
 
     fun setPaddleSensitivity(value: Float) {

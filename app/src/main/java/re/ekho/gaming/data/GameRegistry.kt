@@ -21,6 +21,13 @@ object GameRegistry {
         GAME_PRISMBREAK
     )
 
+    val preinstalledGameIds: Set<String> = setOf(
+        GAME_ASTRASTACK,
+        GAME_PRISMBREAK
+    )
+
+    fun isPreinstalled(gameId: String): Boolean = gameId in preinstalledGameIds
+
     fun byId(gameId: String): EkHoGameDefinition? =
         allGames.firstOrNull { it.id == gameId }
 

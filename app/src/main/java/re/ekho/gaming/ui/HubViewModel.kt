@@ -45,8 +45,7 @@ import re.ekho.gaming.prismbreak.data.PrismBreakRepository
 enum class HubScreen {
     SPLASH,
     HOME,
-    THEMES,
-    THEME_EDITOR,
+    DATA,
     SETTINGS,
     ABOUT
 }
@@ -79,16 +78,24 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     val customThemes: StateFlow<List<CustomThemeSpec>> = customThemeStore.themes
 
-    val activeHubTheme: StateFlow<GameTheme> = combine(
-        hubState,
-        customThemes
-    ) { state, customSpecs ->
-        resolveHubTheme(state.selectedThemeId, customSpecs)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = GameThemes.NeonCyber
-    )
+    private fun resolveSystemTheme(): GameTheme {
+        val nightMask = appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return if (nightMask == Configuration.UI_MODE_NIGHT_YES) GameThemes.AmoledPure else GameThemes.PureLight
+    }
+
+    val activeHubTheme: StateFlow<GameTheme> = hubState
+        .map { state ->
+            when (state.selectedThemeId) {
+                GameThemes.AmoledPure.id -> GameThemes.AmoledPure
+                GameThemes.PureLight.id -> GameThemes.PureLight
+                else -> resolveSystemTheme()
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = resolveSystemTheme()
+        )
 
     val gameStats: StateFlow<Map<String, GameSummaryStats>> = combine(
         hubState,
@@ -120,9 +127,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeGameId = MutableStateFlow<String?>(null)
     val activeGameId: StateFlow<String?> = _activeGameId.asStateFlow()
-
-    private val _editingCustomTheme = MutableStateFlow<CustomThemeSpec?>(null)
-    val editingCustomTheme: StateFlow<CustomThemeSpec?> = _editingCustomTheme.asStateFlow()
 
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
@@ -208,17 +212,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         recordDailyActivity(triggerDialogIfNewDay = true)
     }
 
-    private fun resolveHubTheme(selectedId: String, customSpecs: List<CustomThemeSpec>): GameTheme {
-        val rawTheme = if (selectedId.startsWith("custom_")) {
-            customSpecs.firstOrNull { it.id == selectedId }?.toGameTheme() ?: GameThemes.NeonCyber
-        } else {
-            GameThemes.byId(selectedId)
-        }
-        val nightMode = appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
-        return GameThemes.resolveForContext(rawTheme, appContext, isDark)
-    }
-
     fun onSplashFinished() {
         _hubScreen.value = HubScreen.HOME
         val state = hubState.value
@@ -281,6 +274,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun uninstallGame(gameId: String) {
+        if (GameRegistry.isPreinstalled(gameId)) return
         val def = GameRegistry.byId(gameId) ?: return
         viewModelScope.launch {
             if (_activeGameId.value == gameId) {
@@ -484,59 +478,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectHubTheme(themeId: String) {
         viewModelScope.launch { hubRepository.selectTheme(themeId) }
-    }
-
-    fun openNewThemeEditor() {
-        _editingCustomTheme.value = null
-        _hubScreen.value = HubScreen.THEME_EDITOR
-    }
-
-    fun openEditThemeEditor(themeId: String) {
-        _editingCustomTheme.value = customThemeStore.getById(themeId)
-        _hubScreen.value = HubScreen.THEME_EDITOR
-    }
-
-    fun saveCustomTheme(spec: CustomThemeSpec) {
-        viewModelScope.launch {
-            customThemeStore.saveTheme(spec)
-            hubRepository.selectTheme(spec.id)
-            _statusBanner.value = "Thème partagé « ${spec.name} » enregistré !"
-            _editingCustomTheme.value = null
-            _hubScreen.value = HubScreen.THEMES
-        }
-    }
-
-    fun deleteCustomTheme(themeId: String) {
-        viewModelScope.launch {
-            customThemeStore.deleteTheme(themeId)
-            if (hubState.value.selectedThemeId == themeId) {
-                hubRepository.selectTheme(GameThemes.NeonCyber.id)
-            }
-            _statusBanner.value = "Thème personnalisé supprimé."
-            if (_hubScreen.value == HubScreen.THEME_EDITOR) {
-                _editingCustomTheme.value = null
-                _hubScreen.value = HubScreen.THEMES
-            }
-        }
-    }
-
-    fun exportCustomTheme(spec: CustomThemeSpec, destUri: Uri) {
-        viewModelScope.launch {
-            val ok = customThemeStore.exportThemeToUri(spec, destUri)
-            _statusBanner.value = if (ok) "Thème « ${spec.name} » exporté." else "Échec de l'export."
-        }
-    }
-
-    fun importCustomTheme(srcUri: Uri) {
-        viewModelScope.launch {
-            val imported = customThemeStore.importThemeFromUri(srcUri)
-            if (imported != null) {
-                hubRepository.selectTheme(imported.id)
-                _statusBanner.value = "Thème « ${imported.name} » importé !"
-            } else {
-                _statusBanner.value = "Fichier de thème invalide."
-            }
-        }
     }
 
     fun exportBackupToUri(destUri: Uri) {

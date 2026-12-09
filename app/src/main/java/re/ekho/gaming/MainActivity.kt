@@ -1,29 +1,37 @@
 package re.ekho.gaming
 
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import re.ekho.gaming.astrastack.AstraStackGameHost
-import re.ekho.gaming.core.ui.components.ThemePreviewStyle
 import re.ekho.gaming.core.ui.components.UpdateCheckDialog
-import re.ekho.gaming.core.ui.screens.ThemeEditorScreen
+import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.PrismBreakTheme
 import re.ekho.gaming.data.GameRegistry
+import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.prismbreak.PrismBreakGameHost
 import re.ekho.gaming.ui.HubScreen
 import re.ekho.gaming.ui.HubViewModel
 import re.ekho.gaming.ui.screens.HubAboutScreen
+import re.ekho.gaming.ui.screens.HubDataScreen
 import re.ekho.gaming.ui.screens.HubHomeScreen
 import re.ekho.gaming.ui.screens.HubSettingsScreen
 import re.ekho.gaming.ui.screens.HubSplashScreen
-import re.ekho.gaming.ui.screens.HubThemesScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: HubViewModel by viewModels()
@@ -31,21 +39,33 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enterImmersiveFullscreen()
         setContent {
             val hubState by viewModel.hubState.collectAsState()
-            val activeTheme by viewModel.activeHubTheme.collectAsState()
+            val isSystemDark = isSystemInDarkTheme()
+            val activeTheme = remember(hubState.selectedThemeId, isSystemDark) {
+                when (hubState.selectedThemeId) {
+                    GameThemes.AmoledPure.id -> GameThemes.AmoledPure
+                    GameThemes.PureLight.id -> GameThemes.PureLight
+                    else -> if (isSystemDark) GameThemes.AmoledPure else GameThemes.PureLight
+                }
+            }
             val hubScreen by viewModel.hubScreen.collectAsState()
             val activeGameId by viewModel.activeGameId.collectAsState()
             val gameStats by viewModel.gameStats.collectAsState()
             val musicState by viewModel.musicState.collectAsState()
             val musicPackState by viewModel.musicPackState.collectAsState()
-            val customThemes by viewModel.customThemes.collectAsState()
-            val editingSpec by viewModel.editingCustomTheme.collectAsState()
             val statusBanner by viewModel.statusBanner.collectAsState()
             val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
             val updateState by viewModel.updateState.collectAsState()
             val showReminderDialog by viewModel.showReminderOnboardingDialog.collectAsState()
             val showStreakDialog by viewModel.showStreakWelcomeDialog.collectAsState()
+
+            LaunchedEffect(activeTheme.isLight) {
+                val controller = WindowInsetsControllerCompat(window, window.decorView)
+                controller.isAppearanceLightStatusBars = activeTheme.isLight
+                controller.isAppearanceLightNavigationBars = activeTheme.isLight
+            }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 when (activeGameId) {
@@ -95,38 +115,23 @@ class MainActivity : ComponentActivity() {
                                     onToggleMusic = { viewModel.toggleMusic() },
                                     onPreviousMusic = { viewModel.previousMusic() },
                                     onNextMusic = { viewModel.nextMusic() },
-                                    onOpenThemes = { viewModel.navigateToHub(HubScreen.THEMES) },
+                                    onOpenData = { viewModel.navigateToHub(HubScreen.DATA) },
                                     onOpenSettings = { viewModel.navigateToHub(HubScreen.SETTINGS) },
                                     onOpenAbout = { viewModel.navigateToHub(HubScreen.ABOUT) },
                                     onCheckUpdates = { viewModel.checkForUpdates() }
                                 )
 
-                                HubScreen.THEMES -> HubThemesScreen(
-                                    activeTheme = activeTheme,
-                                    selectedThemeId = hubState.selectedThemeId,
-                                    customThemes = customThemes,
+                                HubScreen.DATA -> HubDataScreen(
+                                    theme = activeTheme,
+                                    hubState = hubState,
+                                    gameStats = gameStats,
                                     statusBanner = statusBanner,
                                     onDismissBanner = { viewModel.dismissBanner() },
-                                    onSelectTheme = { id -> viewModel.selectHubTheme(id) },
-                                    onCreateTheme = { viewModel.openNewThemeEditor() },
-                                    onEditTheme = { id -> viewModel.openEditThemeEditor(id) },
-                                    onDeleteTheme = { id -> viewModel.deleteCustomTheme(id) },
-                                    onExportTheme = { spec, uri -> viewModel.exportCustomTheme(spec, uri) },
-                                    onImportTheme = { uri -> viewModel.importCustomTheme(uri) },
+                                    onUninstallGame = { id -> viewModel.uninstallGame(id) },
+                                    onHideGame = { id -> viewModel.hideGame(id) },
+                                    onUnhideGame = { id -> viewModel.unhideGame(id) },
+                                    onEraseGameSave = { id -> viewModel.eraseGameSave(id) },
                                     onBack = { viewModel.navigateToHub(HubScreen.HOME) }
-                                )
-
-                                HubScreen.THEME_EDITOR -> ThemeEditorScreen(
-                                    activeTheme = activeTheme,
-                                    initialSpec = editingSpec,
-                                    previewStyle = ThemePreviewStyle.GENERIC,
-                                    onImportImage = { uri -> viewModel.customThemeStore.importPickedImage(uri) },
-                                    onPersistFolder = { uri -> viewModel.customThemeStore.persistFolderPermission(uri) },
-                                    onCountFolderImages = { spec -> viewModel.customThemeStore.countFolderImages(spec) },
-                                    onPreviewSound = { timbre -> viewModel.previewSoundTimbre(timbre) },
-                                    onSaveTheme = { spec -> viewModel.saveCustomTheme(spec) },
-                                    onDeleteTheme = { id -> viewModel.deleteCustomTheme(id) },
-                                    onBack = { viewModel.navigateToHub(HubScreen.THEMES) }
                                 )
 
                                 HubScreen.SETTINGS -> HubSettingsScreen(
@@ -138,6 +143,7 @@ class MainActivity : ComponentActivity() {
                                     isCheckingUpdate = isCheckingUpdate,
                                     statusBanner = statusBanner,
                                     onDismissBanner = { viewModel.dismissBanner() },
+                                    onSelectHubTheme = { id -> viewModel.selectHubTheme(id) },
                                     onToggleMusic = { viewModel.toggleMusic() },
                                     onPreviousMusic = { viewModel.previousMusic() },
                                     onNextMusic = { viewModel.nextMusic() },
@@ -150,8 +156,6 @@ class MainActivity : ComponentActivity() {
                                     onDeleteMusicPack = { viewModel.deleteMusicPack() },
                                     onToggleHaptics = { viewModel.toggleHaptics() },
                                     onToggleScreenShake = { viewModel.toggleScreenShake() },
-                                    onSetSoundPackOverride = { timbre -> viewModel.setSoundPackOverride(timbre) },
-                                    onPreviewSound = { timbre -> viewModel.previewSoundTimbre(timbre) },
                                     onSetUnlockAllThemes = { unlocked -> viewModel.setUnlockAllThemes(unlocked) },
                                     onSetStreakReminderEnabled = { enabled -> viewModel.setStreakReminderEnabled(enabled) },
                                     onSetStreakReminderTime = { h, m -> viewModel.setStreakReminderTime(h, m) },
@@ -165,8 +169,6 @@ class MainActivity : ComponentActivity() {
                                 HubScreen.ABOUT -> HubAboutScreen(
                                     theme = activeTheme,
                                     appVersionName = BuildConfig.VERSION_NAME,
-                                    isCheckingUpdate = isCheckingUpdate,
-                                    onCheckUpdate = { viewModel.checkForUpdates() },
                                     onBack = { viewModel.navigateToHub(HubScreen.HOME) }
                                 )
                             }
@@ -192,5 +194,26 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         viewModel.onAppBackgrounded()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enterImmersiveFullscreen()
+        }
+    }
+
+    private fun enterImmersiveFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = lp
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 }

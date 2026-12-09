@@ -6,9 +6,9 @@ object AstraStackGameMeta {
     val definition = EkHoGameDefinition(
         id = "astrastack",
         title = "AstraStack",
-        tagline = "Puzzle-arcade orbital • 120 niveaux & Boss",
+        tagline = "Type Tetris • Blocs & 120 niveaux Boss",
         description = "Empilez vos tétrominos à travers 12 secteurs orbitaux, affrontez 12 Gardiens Boss ou repoussez vos limites en mode Vortex Infini.",
-        category = "Puzzle Arcade",
+        category = "Puzzle",
         versionLabel = "v1.5.4",
         levelCount = 120,
         maxStars = 360,

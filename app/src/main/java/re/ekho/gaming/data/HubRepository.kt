@@ -27,7 +27,7 @@ private val Context.hubDataStore: DataStore<Preferences> by preferencesDataStore
 data class HubState(
     val installedGameIds: Set<String> = GameRegistry.defaultInstalledIds,
     val hiddenGameIds: Set<String> = emptySet(),
-    val selectedThemeId: String = GameThemes.NeonCyber.id,
+    val selectedThemeId: String = HubRepository.THEME_AUTO,
     val soundEnabled: Boolean = true,
     val musicEnabled: Boolean = true,
     val soundVolume: Float = 0.85f,
@@ -96,7 +96,7 @@ class HubRepository(private val context: Context) {
         HubState(
             installedGameIds = installedIds,
             hiddenGameIds = hiddenIds,
-            selectedThemeId = prefs[Keys.SELECTED_THEME] ?: GameThemes.NeonCyber.id,
+            selectedThemeId = sanitizeHubThemeId(prefs[Keys.SELECTED_THEME]),
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
             musicEnabled = prefs[Keys.MUSIC_ENABLED] ?: true,
             soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.85f).coerceIn(0f, 1f),
@@ -156,7 +156,7 @@ class HubRepository(private val context: Context) {
 
     suspend fun selectTheme(themeId: String) {
         context.hubDataStore.edit { prefs ->
-            prefs[Keys.SELECTED_THEME] = themeId
+            prefs[Keys.SELECTED_THEME] = sanitizeHubThemeId(themeId)
         }
     }
 
@@ -295,8 +295,9 @@ class HubRepository(private val context: Context) {
             prefs.clear()
             prefs[Keys.INSTALLED_GAMES_CSV] = serializeCsvSet(installed)
             prefs[Keys.HIDDEN_GAMES_CSV] = serializeCsvSet(hidden)
-            prefs[Keys.SELECTED_THEME] = obj.optString("selectedThemeId", GameThemes.NeonCyber.id)
-                .ifBlank { GameThemes.NeonCyber.id }
+            prefs[Keys.SELECTED_THEME] = sanitizeHubThemeId(
+                obj.optString("selectedThemeId", THEME_AUTO)
+            )
             prefs[Keys.SOUND_ENABLED] = obj.optBoolean("soundEnabled", true)
             prefs[Keys.MUSIC_ENABLED] = obj.optBoolean("musicEnabled", true)
             prefs[Keys.SOUND_VOLUME] = obj.optDouble("soundVolume", 0.85).toFloat().coerceIn(0f, 1f)
@@ -335,6 +336,14 @@ class HubRepository(private val context: Context) {
         ids.filter { it.isNotBlank() }.sorted().joinToString(",")
 
     companion object {
+        const val THEME_AUTO = "auto"
+
+        fun sanitizeHubThemeId(rawId: String?): String = when (rawId) {
+            GameThemes.AmoledPure.id -> GameThemes.AmoledPure.id
+            GameThemes.PureLight.id -> GameThemes.PureLight.id
+            else -> THEME_AUTO
+        }
+
         fun currentLocalEpochDay(nowMillis: Long = System.currentTimeMillis()): Long {
             val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
             val offsetMillis = cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)

@@ -14,17 +14,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,12 +43,12 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -92,6 +96,7 @@ import re.ekho.gaming.core.ui.theme.DangerRed
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubState
+import re.ekho.gaming.ui.components.GameLogoArtwork
 
 @Composable
 fun HubHomeScreen(
@@ -117,32 +122,46 @@ fun HubHomeScreen(
     onToggleMusic: () -> Unit,
     onPreviousMusic: () -> Unit,
     onNextMusic: () -> Unit,
-    onOpenThemes: () -> Unit,
+    onOpenData: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Mes jeux, 1 = Catalogue, 2 = Masqués
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var eraseConfirmTarget by remember { mutableStateOf<EkHoGameDefinition?>(null) }
+    var uninstallConfirmTarget by remember { mutableStateOf<EkHoGameDefinition?>(null) }
+    var hideConfirmTarget by remember { mutableStateOf<EkHoGameDefinition?>(null) }
     var showExitConfirm by remember { mutableStateOf(false) }
 
     BackHandler { showExitConfirm = true }
 
+    val availableGenres = remember {
+        GameRegistry.allGames.map { it.category }.distinct()
+    }
     val myGames = remember(hubState) {
         GameRegistry.allGames.filter { it.id in hubState.installedGameIds && it.id !in hubState.hiddenGameIds }
     }
     val catalogGames = remember(hubState) {
-        GameRegistry.allGames.filter { it.id !in hubState.hiddenGameIds }
+        GameRegistry.allGames.filter { it.id !in hubState.installedGameIds && it.id !in hubState.hiddenGameIds }
     }
     val hiddenGames = remember(hubState) {
         GameRegistry.allGames.filter { it.id in hubState.hiddenGameIds }
     }
 
-    val visibleGames = when (selectedTab) {
+    val tabGames = when (selectedTab) {
         0 -> myGames
         1 -> catalogGames
         else -> hiddenGames
+    }
+    val tabAvailableGenres = remember(tabGames) {
+        tabGames.map { it.category }.distinct()
+    }
+    val visibleGames = if (selectedTab != 2 && selectedGenre != null) {
+        tabGames.filter { it.category == selectedGenre }
+    } else {
+        tabGames
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -151,12 +170,11 @@ fun HubHomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .displayCutoutPadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBars))
                 .navigationBarsPadding()
                 .widthIn(max = 620.dp)
                 .align(Alignment.Center)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp)
         ) {
             // Top Hub Header
             Row(
@@ -191,8 +209,11 @@ fun HubHomeScreen(
                 // Global Streak Pill
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = theme.accentPrimary.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, theme.accentPrimary.copy(alpha = 0.55f))
+                    color = if (theme.isLight) Color.White else theme.accentPrimary.copy(alpha = 0.16f),
+                    border = BorderStroke(
+                        width = if (theme.isLight) 1.3.dp else 1.dp,
+                        color = theme.accentPrimary.copy(alpha = if (theme.isLight) 0.85f else 0.55f)
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -201,7 +222,7 @@ fun HubHomeScreen(
                         Icon(
                             imageVector = Icons.Rounded.LocalFireDepartment,
                             contentDescription = null,
-                            tint = theme.highlightGold,
+                            tint = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -214,51 +235,46 @@ fun HubHomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-                IconButton(
-                    onClick = onCheckUpdates,
-                    enabled = !isCheckingUpdate,
+                Surface(
+                    onClick = { showExitConfirm = true },
                     modifier = Modifier
-                        .size(38.dp)
-                        .testTag("hub_check_updates_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SystemUpdate,
-                        contentDescription = "Vérifier les mises à jour",
-                        tint = if (isCheckingUpdate) theme.textSecondary else theme.accentPrimary
+                        .size(36.dp)
+                        .testTag("hub_exit_btn"),
+                    shape = CircleShape,
+                    color = if (theme.isLight) Color.White else theme.surfaceCard,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (theme.isLight) Color(0x470F172A) else theme.cardBorder
                     )
-                }
-
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("hub_header_settings_btn")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Réglages",
-                        tint = theme.textPrimary
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Quitter EkHo Gaming",
+                            tint = if (theme.isLight) Color(0xFF334155) else theme.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             // Compact Shared Open Lo-Fi Mini Player
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("hub_music_player"),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = theme.surfaceCard,
                 border = BorderStroke(1.dp, theme.cardBorder)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -322,6 +338,52 @@ fun HubHomeScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Carte dédiée à la vérification des mises à jour
+            val updateAccent = readableAccentForTheme(theme.accentPrimary, theme.isLight)
+            Surface(
+                onClick = onCheckUpdates,
+                enabled = !isCheckingUpdate,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hub_check_updates_btn"),
+                shape = RoundedCornerShape(18.dp),
+                color = if (theme.isLight) Color.White else updateAccent.copy(alpha = 0.12f),
+                border = BorderStroke(
+                    width = if (theme.isLight) 1.3.dp else 1.1.dp,
+                    color = updateAccent.copy(alpha = if (theme.isLight) 0.78f else 0.62f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = if (isCheckingUpdate) theme.textSecondary else updateAccent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (isCheckingUpdate) {
+                            "Vérification des mises à jour..."
+                        } else {
+                            "Vérifier les mises à jour"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                        color = if (isCheckingUpdate) theme.textSecondary else theme.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             if (!statusBanner.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
@@ -354,19 +416,22 @@ fun HubHomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             // 3 Library Filter Tabs
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 HubTabChip(
                     label = "Mes jeux (${myGames.size})",
                     selected = selectedTab == 0,
                     accent = theme.accentPrimary,
                     theme = theme,
-                    onClick = { selectedTab = 0 },
+                    onClick = {
+                        selectedTab = 0
+                        selectedGenre = null
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 HubTabChip(
@@ -374,7 +439,10 @@ fun HubHomeScreen(
                     selected = selectedTab == 1,
                     accent = theme.accentSecondary,
                     theme = theme,
-                    onClick = { selectedTab = 1 },
+                    onClick = {
+                        selectedTab = 1
+                        selectedGenre = null
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 HubTabChip(
@@ -382,18 +450,51 @@ fun HubHomeScreen(
                     selected = selectedTab == 2,
                     accent = theme.highlightGold,
                     theme = theme,
-                    onClick = { selectedTab = 2 },
+                    onClick = {
+                        selectedTab = 2
+                        selectedGenre = null
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            if (selectedTab != 2 && tabGames.isNotEmpty() && tabAvailableGenres.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        HubGenreFilterChip(
+                            label = "Tous",
+                            selected = selectedGenre == null,
+                            accent = theme.accentPrimary,
+                            theme = theme,
+                            onClick = { selectedGenre = null }
+                        )
+                    }
+                    items(tabAvailableGenres) { genre ->
+                        val isGenreSelected = selectedGenre == genre
+                        HubGenreFilterChip(
+                            label = genre,
+                            selected = isGenreSelected,
+                            accent = theme.accentSecondary,
+                            theme = theme,
+                            onClick = {
+                                selectedGenre = if (isGenreSelected) null else genre
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
             // Games Feed
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 10.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp)
             ) {
                 if (visibleGames.isEmpty()) {
                     item {
@@ -410,9 +511,10 @@ fun HubHomeScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = when (selectedTab) {
-                                        0 -> "Aucun jeu actif dans « Mes jeux »"
-                                        1 -> "Tous les jeux visibles sont déjà gérés."
+                                    text = when {
+                                        selectedTab != 2 && selectedGenre != null -> "Aucun jeu dans la catégorie « $selectedGenre »"
+                                        selectedTab == 0 -> "Aucun jeu actif dans « Mes jeux »"
+                                        selectedTab == 1 -> "Aucun nouveau jeu pour le moment"
                                         else -> "Aucun jeu masqué."
                                     },
                                     style = MaterialTheme.typography.titleMedium,
@@ -421,15 +523,48 @@ fun HubHomeScreen(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = if (selectedTab == 0) {
-                                        "Ouvrez l'onglet Catalogue pour installer AstraStack ou PrismBreak (vos sauvegardes restent conservées)."
-                                    } else {
-                                        "Utilisez « Masquer » sur un jeu pour l'écarter sans perdre sa progression."
+                                    text = when {
+                                        selectedTab != 2 && selectedGenre != null -> "Touchez « Tous » pour afficher l'ensemble des genres disponibles."
+                                        selectedTab == 0 -> "Ouvrez l'onglet Catalogue ou Masqués pour ajouter ou réafficher un jeu."
+                                        selectedTab == 1 -> "Surveillez les mises à jour du Hub pour découvrir les prochains jeux !"
+                                        else -> "Ouvrez « Données » en bas de l'accueil pour masquer un jeu sans perdre sa progression."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = theme.textSecondary,
                                     textAlign = TextAlign.Center
                                 )
+                                if (selectedTab != 2 && selectedGenre != null) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    OutlinedButton(
+                                        onClick = { selectedGenre = null },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, theme.accentPrimary.copy(alpha = 0.7f))
+                                    ) {
+                                        Text("Afficher tous les genres")
+                                    }
+                                } else if (selectedTab == 1) {
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    val catalogUpdateAccent = readableAccentForTheme(theme.accentPrimary, theme.isLight)
+                                    OutlinedButton(
+                                        onClick = onCheckUpdates,
+                                        enabled = !isCheckingUpdate,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.2.dp, catalogUpdateAccent.copy(alpha = 0.75f))
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = null,
+                                            tint = catalogUpdateAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isCheckingUpdate) "Vérification..." else "Vérifier les mises à jour",
+                                            color = theme.textPrimary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -447,30 +582,37 @@ fun HubHomeScreen(
                             theme = theme,
                             isInstalled = isInstalled,
                             isHidden = isHidden,
+                            allowManagement = (selectedTab == 1),
+                            isPreinstalled = GameRegistry.isPreinstalled(game.id),
                             onPlay = { onPlayGame(game.id) },
                             onInstall = { onInstallGame(game.id) },
-                            onUninstall = { onUninstallGame(game.id) },
-                            onHide = { onHideGame(game.id) },
+                            onRequestUninstall = { uninstallConfirmTarget = game },
+                            onRequestHide = { hideConfirmTarget = game },
                             onUnhide = { onUnhideGame(game.id) },
-                            onRequestEraseSave = { eraseConfirmTarget = game }
+                            onRequestEraseSave = { eraseConfirmTarget = game },
+                            onCategoryClick = {
+                                if (selectedTab != 2) {
+                                    selectedGenre = if (selectedGenre == game.category) null else game.category
+                                }
+                            }
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Quick Bottom Navigation Shortcuts
+            // Clean 3-Button Bottom Navigation Shortcuts (Données, Réglages & À propos)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 HubShortcutButton(
-                    icon = Icons.Rounded.Palette,
-                    label = "Thèmes",
-                    accent = theme.accentPrimary,
+                    icon = Icons.Rounded.Storage,
+                    label = "Données",
+                    accent = readableAccentForTheme(theme.accentPrimary, theme.isLight),
                     theme = theme,
-                    onClick = onOpenThemes,
+                    onClick = onOpenData,
                     modifier = Modifier.weight(1f)
                 )
                 HubShortcutButton(
@@ -484,14 +626,14 @@ fun HubHomeScreen(
                 HubShortcutButton(
                     icon = Icons.Rounded.Info,
                     label = "À propos",
-                    accent = theme.highlightGold,
+                    accent = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold,
                     theme = theme,
                     onClick = onOpenAbout,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier
@@ -532,6 +674,64 @@ fun HubHomeScreen(
                 currentStreak = hubState.currentStreakDays,
                 bestStreak = hubState.bestStreakDays,
                 onDismiss = onDismissStreakDialog
+            )
+        }
+
+        uninstallConfirmTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { uninstallConfirmTarget = null },
+                containerColor = theme.surfaceElevated,
+                title = {
+                    Text("Retirer ${target.title} ?", color = theme.textPrimary)
+                },
+                text = {
+                    Text(
+                        "Le jeu sera retiré de « Mes jeux », mais votre sauvegarde sera conservée. Vous pourrez le réinstaller à tout moment depuis le Catalogue.",
+                        color = theme.textSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onUninstallGame(target.id)
+                        uninstallConfirmTarget = null
+                    }) {
+                        Text("Retirer", color = DangerRed, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { uninstallConfirmTarget = null }) {
+                        Text("Annuler", color = theme.accentPrimary)
+                    }
+                }
+            )
+        }
+
+        hideConfirmTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { hideConfirmTarget = null },
+                containerColor = theme.surfaceElevated,
+                title = {
+                    Text("Masquer ${target.title} ?", color = theme.textPrimary)
+                },
+                text = {
+                    Text(
+                        "Le jeu sera masqué de « Mes jeux » et du « Catalogue » sans perdre votre sauvegarde. Vous pourrez le réafficher à tout moment dans l'onglet Masqués.",
+                        color = theme.textSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onHideGame(target.id)
+                        hideConfirmTarget = null
+                    }) {
+                        Text("Masquer", color = theme.accentSecondary, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { hideConfirmTarget = null }) {
+                        Text("Annuler", color = theme.accentPrimary)
+                    }
+                }
             )
         }
 
@@ -588,6 +788,20 @@ fun HubHomeScreen(
     }
 }
 
+/** Assombrit légèrement les couleurs fluo en thème clair pour conserver un contraste net. */
+private fun readableAccentForTheme(rawAccent: Color, isLightTheme: Boolean): Color {
+    if (!isLightTheme) return rawAccent
+    val luminance = 0.2126f * rawAccent.red + 0.7152f * rawAccent.green + 0.0722f * rawAccent.blue
+    if (luminance <= 0.46f) return rawAccent
+    val factor = 0.50f
+    return Color(
+        red = (rawAccent.red * factor).coerceIn(0f, 1f),
+        green = (rawAccent.green * factor).coerceIn(0f, 1f),
+        blue = (rawAccent.blue * factor).coerceIn(0f, 1f),
+        alpha = rawAccent.alpha
+    )
+}
+
 @Composable
 private fun HubTabChip(
     label: String,
@@ -597,25 +811,92 @@ private fun HubTabChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val effectiveAccent = readableAccentForTheme(accent, theme.isLight)
+    val bgColor = when {
+        theme.isLight && selected -> effectiveAccent
+        theme.isLight -> Color.White
+        selected -> effectiveAccent.copy(alpha = 0.22f)
+        else -> theme.surfaceCard
+    }
+    val borderColor = when {
+        selected -> effectiveAccent
+        theme.isLight -> Color(0x470F172A)
+        else -> theme.cardBorder
+    }
+    val textColor = when {
+        theme.isLight && selected -> Color.White
+        theme.isLight -> Color(0xFF334155)
+        selected -> theme.textPrimary
+        else -> theme.textSecondary
+    }
     Surface(
         onClick = onClick,
-        modifier = modifier.height(40.dp),
+        modifier = modifier.height(42.dp),
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) accent.copy(alpha = 0.22f) else theme.surfaceCard,
+        color = bgColor,
         border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) accent else theme.cardBorder
+            width = if (selected) 1.5.dp else if (theme.isLight) 1.2.dp else 1.dp,
+            color = borderColor
         )
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) theme.textPrimary else theme.textSecondary,
+                color = textColor,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun HubGenreFilterChip(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    theme: GameTheme,
+    onClick: () -> Unit
+) {
+    val effectiveAccent = readableAccentForTheme(accent, theme.isLight)
+    val bgColor = when {
+        theme.isLight && selected -> effectiveAccent
+        theme.isLight -> Color.White
+        selected -> effectiveAccent.copy(alpha = 0.22f)
+        else -> theme.surfaceCard
+    }
+    val borderColor = when {
+        selected -> effectiveAccent
+        theme.isLight -> Color(0x470F172A)
+        else -> theme.cardBorder
+    }
+    val textColor = when {
+        theme.isLight && selected -> Color.White
+        theme.isLight -> Color(0xFF334155)
+        selected -> theme.textPrimary
+        else -> theme.textSecondary
+    }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.height(34.dp),
+        shape = RoundedCornerShape(50),
+        color = bgColor,
+        border = BorderStroke(
+            width = if (selected) 1.4.dp else if (theme.isLight) 1.2.dp else 1.dp,
+            color = borderColor
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = textColor,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -628,40 +909,39 @@ private fun HubGameCard(
     theme: GameTheme,
     isInstalled: Boolean,
     isHidden: Boolean,
+    allowManagement: Boolean,
+    isPreinstalled: Boolean,
     onPlay: () -> Unit,
     onInstall: () -> Unit,
-    onUninstall: () -> Unit,
-    onHide: () -> Unit,
+    onRequestUninstall: () -> Unit,
+    onRequestHide: () -> Unit,
     onUnhide: () -> Unit,
-    onRequestEraseSave: () -> Unit
+    onRequestEraseSave: () -> Unit,
+    onCategoryClick: () -> Unit
 ) {
-    val accent = Color(game.accentPrimaryHex)
+    val accent = readableAccentForTheme(Color(game.accentPrimaryHex), theme.isLight)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hub_game_card_${game.id}"),
         shape = RoundedCornerShape(22.dp),
         color = theme.surfaceCard,
-        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.45f))
+        border = BorderStroke(1.2.dp, accent.copy(alpha = if (theme.isLight) 0.55f else 0.45f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(id = GameRegistry.coverDrawableRes(game.id)),
-                    contentDescription = game.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                GameLogoArtwork(
+                    game = game,
+                    modifier = Modifier.size(66.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = game.title,
@@ -672,22 +952,26 @@ private fun HubGameCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Surface(
+                            onClick = onCategoryClick,
                             shape = RoundedCornerShape(8.dp),
-                            color = accent.copy(alpha = 0.16f)
+                            color = accent.copy(alpha = if (theme.isLight) 0.14f else 0.16f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = if (theme.isLight) 0.50f else 0.35f))
                         ) {
                             Text(
                                 text = game.category,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accent,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = game.tagline,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                        color = theme.textSecondary,
+                        color = theme.accentPrimary,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -700,7 +984,7 @@ private fun HubGameCard(
                             Icon(
                                 imageVector = Icons.Rounded.Star,
                                 contentDescription = null,
-                                tint = theme.highlightGold,
+                                tint = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
@@ -747,51 +1031,85 @@ private fun HubGameCard(
             if (isHidden) {
                 OutlinedButton(
                     onClick = onUnhide,
-                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     border = BorderStroke(1.dp, theme.accentPrimary.copy(alpha = 0.65f))
                 ) {
                     Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Réafficher dans le Hub")
+                    Text("Réafficher dans le Hub", style = MaterialTheme.typography.labelLarge)
+                }
+            } else if (!allowManagement) {
+                Button(
+                    onClick = onPlay,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .testTag("hub_play_${game.id}"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = if (theme.isLight) Color.White else Color(0xFF060913)
+                    )
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Jouer à ${game.title}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             } else if (isInstalled) {
                 Button(
                     onClick = onPlay,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .height(38.dp)
                         .testTag("hub_play_${game.id}"),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accent,
-                        contentColor = Color(0xFF060913)
+                        contentColor = if (theme.isLight) Color.White else Color(0xFF060913)
                     )
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Jouer à ${game.title}", fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = "Jouer à ${game.title}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onUninstall,
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        border = BorderStroke(1.dp, theme.cardBorder)
-                    ) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Retirer", fontSize = 12.sp, maxLines = 1)
+                    if (!isPreinstalled) {
+                        OutlinedButton(
+                            onClick = onRequestUninstall,
+                            modifier = Modifier.weight(1f).height(38.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, theme.cardBorder)
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Retirer", fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                     OutlinedButton(
-                        onClick = onHide,
+                        onClick = onRequestHide,
                         modifier = Modifier.weight(1f).height(38.dp),
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
@@ -817,35 +1135,54 @@ private fun HubGameCard(
                     }
                 }
             } else {
+                Button(
+                    onClick = onInstall,
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = theme.accentPrimary,
+                        contentColor = theme.onAccentPrimary
+                    )
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (stats.hasSavedData) "Réinstaller" else "Installer",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = onInstall,
-                        modifier = Modifier.weight(1.6f).height(44.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = theme.accentPrimary,
-                            contentColor = theme.onAccentPrimary
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (stats.hasSavedData) "Réinstaller" else "Installer",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                     OutlinedButton(
-                        onClick = onHide,
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        onClick = onRequestHide,
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         border = BorderStroke(1.dp, theme.cardBorder)
                     ) {
                         Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Masquer", fontSize = 12.sp, maxLines = 1)
+                    }
+                    if (stats.hasSavedData) {
+                        OutlinedButton(
+                            onClick = onRequestEraseSave,
+                            modifier = Modifier.weight(1f).height(38.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
+                        ) {
+                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Effacer", fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -867,7 +1204,7 @@ private fun HubShortcutButton(
         modifier = modifier.height(50.dp),
         shape = RoundedCornerShape(16.dp),
         color = theme.surfaceCard,
-        border = BorderStroke(1.dp, theme.cardBorder)
+        border = BorderStroke(1.dp, if (theme.isLight) Color(0x3D0F172A) else theme.cardBorder)
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),

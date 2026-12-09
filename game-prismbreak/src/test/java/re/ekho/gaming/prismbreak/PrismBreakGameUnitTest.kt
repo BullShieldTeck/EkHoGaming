@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import re.ekho.gaming.core.data.ControlMode
+import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
 import re.ekho.gaming.prismbreak.engine.GameEngine
 import re.ekho.gaming.prismbreak.engine.LevelCatalog
@@ -67,6 +68,7 @@ class PrismBreakGameUnitTest {
             isBoss = false
         )
         repository.setControlMode(ControlMode.TILT)
+        repository.setSoundPackOverride(SoundTimbre.CRYSTAL_GLASS)
         repository.markTutorialSeen()
 
         val exported = repository.exportStateJson()
@@ -75,6 +77,7 @@ class PrismBreakGameUnitTest {
         val cleared = repository.progressFlow.first()
         assertEquals(0, cleared.totalStars)
         assertEquals(1, cleared.highestUnlockedLevel)
+        assertEquals(null, cleared.soundPackOverride)
         assertFalse(cleared.tutorialSeen)
 
         repository.importStateJson(exported)
@@ -83,6 +86,7 @@ class PrismBreakGameUnitTest {
         assertEquals(2, restored.highestUnlockedLevel)
         assertEquals(6800, restored.levelBestScores[1])
         assertEquals(ControlMode.TILT, restored.controlMode)
+        assertEquals(SoundTimbre.CRYSTAL_GLASS, restored.soundPackOverride)
         assertTrue(restored.tutorialSeen)
     }
 }

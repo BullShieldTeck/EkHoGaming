@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import re.ekho.gaming.astrastack.data.AstraStackRepository
 import re.ekho.gaming.astrastack.engine.LevelCatalog
 import re.ekho.gaming.core.data.ControlMode
+import re.ekho.gaming.core.ui.theme.SoundTimbre
 
 @RunWith(RobolectricTestRunner::class)
 class AstraStackGameUnitTest {
@@ -50,6 +51,7 @@ class AstraStackGameUnitTest {
             isBoss = false
         )
         repository.setControlMode(ControlMode.TILT)
+        repository.setSoundPackOverride(SoundTimbre.RETRO_SYNTH)
         repository.markTutorialSeen()
 
         val exported = repository.exportStateJson()
@@ -58,6 +60,7 @@ class AstraStackGameUnitTest {
         val cleared = repository.progressFlow.first()
         assertEquals(0, cleared.totalStars)
         assertEquals(1, cleared.highestUnlockedLevel)
+        assertEquals(null, cleared.soundPackOverride)
         assertFalse(cleared.tutorialSeen)
 
         repository.importStateJson(exported)
@@ -66,6 +69,7 @@ class AstraStackGameUnitTest {
         assertEquals(2, restored.highestUnlockedLevel)
         assertEquals(4200, restored.levelBestScores[1])
         assertEquals(ControlMode.TILT, restored.controlMode)
+        assertEquals(SoundTimbre.RETRO_SYNTH, restored.soundPackOverride)
         assertTrue(restored.tutorialSeen)
     }
 }

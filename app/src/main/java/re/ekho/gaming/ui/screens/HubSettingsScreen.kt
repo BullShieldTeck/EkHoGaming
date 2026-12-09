@@ -7,36 +7,43 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -45,6 +52,7 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +87,7 @@ import re.ekho.gaming.core.ui.components.SfxIcon
 import re.ekho.gaming.core.ui.theme.DangerRed
 import re.ekho.gaming.core.ui.theme.GameTheme
 import re.ekho.gaming.core.ui.theme.GameThemes
-import re.ekho.gaming.core.ui.theme.SoundTimbre
+import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.data.HubState
 import re.ekho.gaming.notifications.HubStreakReminderManager
 import java.util.Locale
@@ -94,6 +102,7 @@ fun HubSettingsScreen(
     isCheckingUpdate: Boolean,
     statusBanner: String?,
     onDismissBanner: () -> Unit,
+    onSelectHubTheme: (String) -> Unit,
     onToggleMusic: () -> Unit,
     onPreviousMusic: () -> Unit,
     onNextMusic: () -> Unit,
@@ -106,8 +115,6 @@ fun HubSettingsScreen(
     onDeleteMusicPack: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleScreenShake: () -> Unit,
-    onSetSoundPackOverride: (SoundTimbre?) -> Unit,
-    onPreviewSound: (SoundTimbre) -> Unit,
     onSetUnlockAllThemes: (Boolean) -> Unit,
     onSetStreakReminderEnabled: (Boolean) -> Unit,
     onSetStreakReminderTime: (Int, Int) -> Unit,
@@ -119,6 +126,7 @@ fun HubSettingsScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val isSystemDark = isSystemInDarkTheme()
     var showDeletePackConfirm by remember { mutableStateOf(false) }
     var pendingTestAfterGrant by remember { mutableStateOf(false) }
     var permissionDeniedNote by remember { mutableStateOf(false) }
@@ -155,26 +163,26 @@ fun HubSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .displayCutoutPadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBars))
                 .navigationBarsPadding()
                 .widthIn(max = 600.dp)
                 .align(Alignment.Center)
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp)
         ) {
             Text(
                 text = "RÉGLAGES DU HUB",
                 style = MaterialTheme.typography.headlineLarge,
                 color = theme.textPrimary
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Audio, musique Open Lo-Fi, rappels et sauvegarde globale",
+                text = "Apparence, audio Open Lo-Fi, rappels et sauvegarde globale",
                 style = MaterialTheme.typography.bodyMedium,
                 color = theme.textSecondary
             )
 
             if (!statusBanner.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Surface(
                     onClick = onDismissBanner,
                     modifier = Modifier.fillMaxWidth(),
@@ -186,27 +194,104 @@ fun HubSettingsScreen(
                         text = statusBanner,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                         color = theme.textPrimary,
-                        modifier = Modifier.padding(10.dp)
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Audio & Volume Controls (shared across Hub & all games)
+                // Hub Theme Card (Automatique / AMOLED Pur / Clair Pur)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = null,
+                                tint = theme.accentPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Apparence du Hub",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = theme.textPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val modeSubtitle = when (hubState.selectedThemeId) {
+                            HubRepository.THEME_AUTO ->
+                                "Automatique : suit le téléphone (actuellement ${if (isSystemDark) "AMOLED Pur" else "Clair Pur"})"
+                            GameThemes.PureLight.id -> "Clair Pur : fond blanc lumineux et contrasté"
+                            else -> "AMOLED Pur : noir absolu minimaliste"
+                        }
+                        Text(
+                            text = modeSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = theme.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HubThemeModeButton(
+                                icon = Icons.Rounded.BrightnessAuto,
+                                label = "Auto",
+                                selected = hubState.selectedThemeId == HubRepository.THEME_AUTO,
+                                accent = theme.accentPrimary,
+                                theme = theme,
+                                onClick = { onSelectHubTheme(HubRepository.THEME_AUTO) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            HubThemeModeButton(
+                                icon = Icons.Rounded.DarkMode,
+                                label = "AMOLED",
+                                selected = hubState.selectedThemeId == GameThemes.AmoledPure.id,
+                                accent = theme.accentSecondary,
+                                theme = theme,
+                                onClick = { onSelectHubTheme(GameThemes.AmoledPure.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            HubThemeModeButton(
+                                icon = Icons.Rounded.LightMode,
+                                label = "Clair",
+                                selected = hubState.selectedThemeId == GameThemes.PureLight.id,
+                                accent = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold,
+                                theme = theme,
+                                onClick = { onSelectHubTheme(GameThemes.PureLight.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Les thèmes des jeux se choisissent directement dans chaque jeu.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = theme.textSecondary
+                        )
+                    }
+                }
+
+                // Audio & Volume Controls (shared across Hub & all games)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = theme.surfaceCard,
+                    border = BorderStroke(1.dp, theme.cardBorder)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         HubSettingToggleRow(
                             title = "Musique d'ambiance Lo-Fi",
                             subtitle = "Partagée entre le Hub et tous vos jeux",
@@ -269,7 +354,10 @@ fun HubSettingsScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(
+                            color = theme.cardBorder,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
 
                         HubSettingToggleRow(
                             title = "Effets sonores synthétisés",
@@ -306,7 +394,10 @@ fun HubSettingsScreen(
                                 activeTrackColor = theme.accentPrimary
                             )
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(
+                            color = theme.cardBorder,
+                            modifier = Modifier.padding(vertical = 14.dp)
+                        )
                         HubSettingToggleRow(
                             title = "Retours haptiques",
                             subtitle = "Vibrations subtiles aux impacts",
@@ -315,7 +406,7 @@ fun HubSettingsScreen(
                             theme = theme,
                             onCheckedChange = { onToggleHaptics() }
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
                         HubSettingToggleRow(
                             title = "Tremblements d'écran",
                             subtitle = "Micro-secousses lors des impacts puissants",
@@ -330,11 +421,11 @@ fun HubSettingsScreen(
                 // Shared Open Lo-Fi Pack Manager (download once, shared across ALL games)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = theme.accentSecondary, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -443,11 +534,11 @@ fun HubSettingsScreen(
                 // Full JSON Backup Card (Export / Import)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         Text(
                             text = "Sauvegarde globale (.json)",
                             style = MaterialTheme.typography.titleMedium,
@@ -494,11 +585,11 @@ fun HubSettingsScreen(
                 // Daily Streak Reminder Card (global Hub notification)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = theme.accentPrimary, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -600,58 +691,14 @@ fun HubSettingsScreen(
                     }
                 }
 
-                // Sound Pack Selector
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = theme.surfaceCard,
-                    border = BorderStroke(1.dp, theme.cardBorder)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Pack sonore global",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = theme.textPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HubSoundPackRow(
-                            title = "Suivre le thème actif",
-                            subtitle = "Utilise la signature sonore du thème actif",
-                            selected = hubState.soundPackOverride == null,
-                            accent = theme.accentPrimary,
-                            theme = theme,
-                            onClick = {
-                                onSetSoundPackOverride(null)
-                                onPreviewSound(theme.soundTimbre)
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        SoundTimbre.entries.forEach { pack ->
-                            HubSoundPackRow(
-                                title = pack.displayName,
-                                subtitle = pack.subtitle,
-                                selected = hubState.soundPackOverride == pack,
-                                accent = theme.accentSecondary,
-                                theme = theme,
-                                onClick = {
-                                    onSetSoundPackOverride(pack)
-                                    onPreviewSound(pack)
-                                }
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                        }
-                    }
-                }
-
                 // Unlock All Built-In Themes Toggle
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         HubSettingToggleRow(
                             title = "Débloquer tous les thèmes (Libre)",
                             subtitle = "Accès immédiat aux ${GameThemes.all.size} thèmes intégrés dans tous vos jeux",
@@ -666,18 +713,18 @@ fun HubSettingsScreen(
                 // Hub Update Check
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         Text("Mises à jour EkHo Gaming", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary)
                         Text(
                             text = "Version installée : v$appVersionName • Met à jour le Hub et tous les jeux",
                             style = MaterialTheme.typography.bodyMedium,
                             color = theme.textSecondary
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
                             onClick = onCheckUpdate,
                             enabled = !isCheckingUpdate,
@@ -691,9 +738,11 @@ fun HubSettingsScreen(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             ErgonomicBottomBackBar(
                 theme = theme,
                 onBack = onBack,
@@ -731,6 +780,50 @@ fun HubSettingsScreen(
 }
 
 @Composable
+private fun HubThemeModeButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    theme: GameTheme,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(68.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) accent.copy(alpha = 0.2f) else theme.textPrimary.copy(alpha = 0.04f),
+        border = BorderStroke(
+            width = if (selected) 1.6.dp else 1.dp,
+            color = if (selected) accent else theme.cardBorder
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) accent else theme.textSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) theme.textPrimary else theme.textSecondary,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
 private fun HubSettingToggleRow(
     title: String,
     subtitle: String,
@@ -761,40 +854,5 @@ private fun HubSettingToggleRow(
                 checkedTrackColor = accent
             )
         )
-    }
-}
-
-@Composable
-private fun HubSoundPackRow(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    accent: Color,
-    theme: GameTheme,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) accent else theme.cardBorder
-        )
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = theme.textPrimary)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp), color = theme.textSecondary)
-            }
-            if (selected) {
-                Icon(Icons.Rounded.Check, contentDescription = "Sélectionné", tint = accent, modifier = Modifier.size(20.dp))
-            }
-        }
     }
 }

@@ -15,6 +15,8 @@ import re.ekho.gaming.astrastack.data.AstraStackRepository
 import re.ekho.gaming.core.data.CustomBgMode
 import re.ekho.gaming.core.data.CustomThemeSpec
 import re.ekho.gaming.core.data.CustomThemeStore
+import re.ekho.gaming.core.ui.theme.GameThemes
+import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
@@ -47,8 +49,31 @@ class HubUnitTest {
         val state = hubRepository.hubStateFlow.first()
         assertEquals(setOf(GameRegistry.GAME_ASTRASTACK, GameRegistry.GAME_PRISMBREAK), state.installedGameIds)
         assertTrue(state.hiddenGameIds.isEmpty())
+        assertEquals(HubRepository.THEME_AUTO, state.selectedThemeId)
         assertEquals(0.4f, state.musicVolume, 0.001f)
         assertEquals(0.85f, state.soundVolume, 0.001f)
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_ASTRASTACK))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PRISMBREAK))
+        assertFalse(GameRegistry.isPreinstalled("future_downloadable_game"))
+        assertEquals(listOf("Puzzle", "Casse-Briques"), GameRegistry.allGames.map { it.category }.distinct())
+    }
+
+    @Test
+    fun hubThemeRestrictedToAutoAmoledAndPureLight() = runTest {
+        hubRepository.selectTheme("neon_cyber")
+        assertEquals(HubRepository.THEME_AUTO, hubRepository.hubStateFlow.first().selectedThemeId)
+
+        hubRepository.selectTheme("custom_xyz")
+        assertEquals(HubRepository.THEME_AUTO, hubRepository.hubStateFlow.first().selectedThemeId)
+
+        hubRepository.selectTheme(GameThemes.AmoledPure.id)
+        assertEquals(GameThemes.AmoledPure.id, hubRepository.hubStateFlow.first().selectedThemeId)
+
+        hubRepository.selectTheme(GameThemes.PureLight.id)
+        assertEquals(GameThemes.PureLight.id, hubRepository.hubStateFlow.first().selectedThemeId)
+
+        hubRepository.selectTheme(HubRepository.THEME_AUTO)
+        assertEquals(HubRepository.THEME_AUTO, hubRepository.hubStateFlow.first().selectedThemeId)
     }
 
     @Test
@@ -121,12 +146,14 @@ class HubUnitTest {
             linesCleared = 10,
             quadsCleared = 1
         )
+        astraRepository.setSoundPackOverride(SoundTimbre.RETRO_SYNTH)
         prismRepository.recordCampaignVictory(
             levelNumber = 1,
             starsEarned = 2,
             score = 3100,
             bricksBroken = 35
         )
+        prismRepository.setSoundPackOverride(SoundTimbre.CRYSTAL_GLASS)
         customThemeStore.saveTheme(
             CustomThemeSpec(
                 id = "custom_test_1",
@@ -175,7 +202,9 @@ class HubUnitTest {
         assertEquals(0.62f, restoredHub.musicVolume, 0.001f)
         assertEquals(setOf(GameRegistry.GAME_ASTRASTACK), restoredHub.installedGameIds)
         assertEquals(3, astraRepository.progressFlow.first().totalStars)
+        assertEquals(SoundTimbre.RETRO_SYNTH, astraRepository.progressFlow.first().soundPackOverride)
         assertEquals(2, prismRepository.progressFlow.first().totalStars)
+        assertEquals(SoundTimbre.CRYSTAL_GLASS, prismRepository.progressFlow.first().soundPackOverride)
         assertEquals("custom_test_1", customThemeStore.themes.value.firstOrNull()?.id)
     }
 }

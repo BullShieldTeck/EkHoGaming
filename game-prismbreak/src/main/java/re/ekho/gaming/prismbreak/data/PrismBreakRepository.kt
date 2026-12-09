@@ -16,6 +16,7 @@ import org.json.JSONObject
 import re.ekho.gaming.core.data.ControlMode
 import re.ekho.gaming.core.hub.GameSummaryStats
 import re.ekho.gaming.core.ui.theme.GameThemes
+import re.ekho.gaming.core.ui.theme.SoundTimbre
 import kotlin.math.max
 
 private val Context.prismGameDataStore: DataStore<Preferences> by preferencesDataStore(name = "ekho_game_prismbreak_save")
@@ -31,6 +32,7 @@ data class PrismBreakProgress(
     val paddleSensitivity: Float = 1.0f,
     val controlMode: ControlMode = ControlMode.TOUCH,
     val tiltSensitivity: Float = 1.0f,
+    val soundPackOverride: SoundTimbre? = null,
     val gamesPlayed: Int = 0,
     val bossesDefeated: Int = 0,
     val maxComboEver: Int = 0,
@@ -71,6 +73,7 @@ class PrismBreakRepository(private val context: Context) {
         val PADDLE_SENSITIVITY = floatPreferencesKey("paddle_sensitivity")
         val CONTROL_MODE = stringPreferencesKey("control_mode")
         val TILT_SENSITIVITY = floatPreferencesKey("tilt_sensitivity")
+        val SOUND_PACK_OVERRIDE = stringPreferencesKey("sound_pack_override")
         val GAMES_PLAYED = intPreferencesKey("games_played")
         val BOSSES_DEFEATED = intPreferencesKey("bosses_defeated")
         val MAX_COMBO_EVER = intPreferencesKey("max_combo_ever")
@@ -83,6 +86,9 @@ class PrismBreakRepository(private val context: Context) {
         val controlMode = runCatching {
             ControlMode.valueOf(prefs[Keys.CONTROL_MODE] ?: ControlMode.TOUCH.name)
         }.getOrDefault(ControlMode.TOUCH)
+        val packOverride = prefs[Keys.SOUND_PACK_OVERRIDE]?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { SoundTimbre.valueOf(raw) }.getOrNull()
+        }
 
         PrismBreakProgress(
             highestUnlockedLevel = (prefs[Keys.HIGHEST_LEVEL] ?: 1).coerceIn(1, 120),
@@ -95,6 +101,7 @@ class PrismBreakRepository(private val context: Context) {
             paddleSensitivity = (prefs[Keys.PADDLE_SENSITIVITY] ?: 1.0f).coerceIn(0.75f, 1.5f),
             controlMode = controlMode,
             tiltSensitivity = (prefs[Keys.TILT_SENSITIVITY] ?: 1.0f).coerceIn(0.6f, 1.8f),
+            soundPackOverride = packOverride,
             gamesPlayed = prefs[Keys.GAMES_PLAYED] ?: 0,
             bossesDefeated = prefs[Keys.BOSSES_DEFEATED] ?: 0,
             maxComboEver = prefs[Keys.MAX_COMBO_EVER] ?: 0,
@@ -236,6 +243,16 @@ class PrismBreakRepository(private val context: Context) {
         context.prismGameDataStore.edit { prefs -> prefs[Keys.TILT_SENSITIVITY] = sensitivity }
     }
 
+    suspend fun setSoundPackOverride(timbre: SoundTimbre?) {
+        context.prismGameDataStore.edit { prefs ->
+            if (timbre == null) {
+                prefs.remove(Keys.SOUND_PACK_OVERRIDE)
+            } else {
+                prefs[Keys.SOUND_PACK_OVERRIDE] = timbre.name
+            }
+        }
+    }
+
     suspend fun markTutorialSeen() {
         context.prismGameDataStore.edit { prefs ->
             prefs[Keys.TUTORIAL_SEEN] = true
@@ -247,11 +264,15 @@ class PrismBreakRepository(private val context: Context) {
             val keepControl = prefs[Keys.CONTROL_MODE] ?: ControlMode.TOUCH.name
             val keepPaddle = prefs[Keys.PADDLE_SENSITIVITY] ?: 1.0f
             val keepTilt = prefs[Keys.TILT_SENSITIVITY] ?: 1.0f
+            val keepPack = prefs[Keys.SOUND_PACK_OVERRIDE]
             val keepTutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false
             prefs.clear()
             prefs[Keys.CONTROL_MODE] = keepControl
             prefs[Keys.PADDLE_SENSITIVITY] = keepPaddle
             prefs[Keys.TILT_SENSITIVITY] = keepTilt
+            if (keepPack != null) {
+                prefs[Keys.SOUND_PACK_OVERRIDE] = keepPack
+            }
             prefs[Keys.TUTORIAL_SEEN] = keepTutorialSeen
         }
     }
@@ -273,6 +294,7 @@ class PrismBreakRepository(private val context: Context) {
             put("paddleSensitivity", p.paddleSensitivity.toDouble())
             put("controlMode", p.controlMode.name)
             put("tiltSensitivity", p.tiltSensitivity.toDouble())
+            put("soundPackOverride", p.soundPackOverride?.name ?: "")
             put("gamesPlayed", p.gamesPlayed)
             put("bossesDefeated", p.bossesDefeated)
             put("maxComboEver", p.maxComboEver)
@@ -288,6 +310,9 @@ class PrismBreakRepository(private val context: Context) {
         }.getOrDefault(ControlMode.TOUCH)
         val starsMap = parseIntMap(obj.optString("levelStarsCsv", ""))
         val scoresMap = parseIntMap(obj.optString("levelBestScoresCsv", ""))
+        val packOverride = obj.optString("soundPackOverride", "").takeIf { it.isNotBlank() }?.let {
+            runCatching { SoundTimbre.valueOf(it) }.getOrNull()
+        }
         context.prismGameDataStore.edit { prefs ->
             prefs.clear()
             prefs[Keys.HIGHEST_LEVEL] = obj.optInt("highestUnlockedLevel", 1).coerceIn(1, 120)
@@ -300,6 +325,9 @@ class PrismBreakRepository(private val context: Context) {
             prefs[Keys.PADDLE_SENSITIVITY] = obj.optDouble("paddleSensitivity", 1.0).toFloat().coerceIn(0.75f, 1.5f)
             prefs[Keys.CONTROL_MODE] = controlMode.name
             prefs[Keys.TILT_SENSITIVITY] = obj.optDouble("tiltSensitivity", 1.0).toFloat().coerceIn(0.6f, 1.8f)
+            if (packOverride != null) {
+                prefs[Keys.SOUND_PACK_OVERRIDE] = packOverride.name
+            }
             prefs[Keys.GAMES_PLAYED] = obj.optInt("gamesPlayed", 0).coerceAtLeast(0)
             prefs[Keys.BOSSES_DEFEATED] = obj.optInt("bossesDefeated", 0).coerceAtLeast(0)
             prefs[Keys.MAX_COMBO_EVER] = obj.optInt("maxComboEver", 0).coerceAtLeast(0)

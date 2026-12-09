@@ -681,7 +681,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Pack sonore global",
+                            text = "Pack sonore du jeu",
                             style = MaterialTheme.typography.titleMedium,
                             color = theme.textPrimary,
                             fontWeight = FontWeight.Bold
@@ -689,7 +689,7 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Touchez un pack pour l'écouter et l'appliquer partout",
+                        text = "Touchez un pack pour l'écouter et l'appliquer dans AstraStack",
                         style = MaterialTheme.typography.bodyMedium,
                         color = theme.textSecondary
                     )
@@ -698,7 +698,7 @@ fun SettingsScreen(
                     SoundPackRow(
                         title = "Suivre le thème actif",
                         subtitle = "Utilise la signature sonore du thème (${theme.soundTimbre.displayName})",
-                        selected = sharedAudio.soundPackOverride == null,
+                        selected = progress.soundPackOverride == null,
                         accent = theme.accentPrimary,
                         theme = theme,
                         onClick = {
@@ -712,7 +712,7 @@ fun SettingsScreen(
                         SoundPackRow(
                             title = pack.displayName,
                             subtitle = pack.subtitle,
-                            selected = sharedAudio.soundPackOverride == pack,
+                            selected = progress.soundPackOverride == pack,
                             accent = theme.accentSecondary,
                             theme = theme,
                             onClick = {

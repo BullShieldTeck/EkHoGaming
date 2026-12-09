@@ -177,7 +177,7 @@ fun PrismBreakGameHost(
                 onSetSensitivity = { v -> controller.setPaddleSensitivity(v) },
                 onSetControlMode = { m -> controller.setControlMode(m) },
                 onSetTiltSensitivity = { v -> controller.setTiltSensitivity(v) },
-                onSetSoundPackOverride = bridge.onSetSoundPackOverride,
+                onSetSoundPackOverride = { timbre -> controller.setSoundPackOverride(timbre) },
                 onPreviewSound = { t -> controller.previewSoundTimbre(t) },
                 onSetUnlockAllThemes = bridge.onSetUnlockAllThemes,
                 onResetProgress = { controller.resetProgress() },
