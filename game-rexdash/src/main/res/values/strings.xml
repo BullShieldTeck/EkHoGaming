@@ -1,0 +1,6 @@
+<resources>
+    <string name="rexdash_title">RexDash</string>
+    <string name="rexdash_title_victory">BIOME FRANCHI !</string>
+    <string name="rexdash_title_gameover">REX K.O.</string>
+    <string name="rexdash_title_campaign_complete">DÉSERT CYBER-CRÉTACÉ CONQUIS !</string>
+</resources>

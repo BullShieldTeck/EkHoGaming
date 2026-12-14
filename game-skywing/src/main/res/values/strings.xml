@@ -1,0 +1,7 @@
+<resources>
+    <string name="skywing_title">SkyWing</string>
+    <string name="skywing_title_victory">CIEL CONQUIS !</string>
+    <string name="skywing_title_gameover">AILE BRISÉE</string>
+    <string name="skywing_title_campaign_complete">ARCHIPELS CÉLESTES LIBÉRÉS !</string>
+    <string name="skywing_story">Dans les Archipels Célestes, l\'oiseau mécanique SkyWing franchit 12 cieux orageux, traverse les courants d\'altitude et terrasse les 12 Titans du Vent qui gardent les portes célestes.</string>
+</resources>

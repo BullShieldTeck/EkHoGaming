@@ -1,0 +1,6 @@
+<resources>
+    <string name="crowncheckers_title">CrownCheckers</string>
+    <string name="crowncheckers_title_victory">VICTOIRE SUR LE DAMIER !</string>
+    <string name="crowncheckers_title_gameover">DÉFAITE ROYALE</string>
+    <string name="crowncheckers_title_campaign_complete">COURONNE D\'OBSIDIENNE CONQUISE !</string>
+</resources>

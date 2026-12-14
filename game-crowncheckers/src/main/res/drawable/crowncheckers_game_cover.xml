@@ -1,0 +1,41 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0B0A08"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Checkerboard 4x4 inset -->
+    <path
+        android:fillColor="#262016"
+        android:pathData="M14,14h20v20h-20z M54,14h20v20h-20z M34,34h20v20h-20z M74,34h20v20h-20z M14,54h20v20h-20z M54,54h20v20h-20z M34,74h20v20h-20z M74,74h20v20h-20z" />
+    <path
+        android:fillColor="#14110C"
+        android:pathData="M34,14h20v20h-20z M74,14h20v20h-20z M14,34h20v20h-20z M54,34h20v20h-20z M34,54h20v20h-20z M74,54h20v20h-20z M14,74h20v20h-20z M54,74h20v20h-20z" />
+    <!-- Opponent crimson piece top-right -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M84,24m-8,0a8,8 0 1,0 16,0a8,8 0 1,0 -16,0" />
+    <path
+        android:fillColor="#FCA5A5"
+        android:pathData="M84,24m-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0" />
+    <!-- Opponent crimson piece middle-left -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M24,44m-8,0a8,8 0 1,0 16,0a8,8 0 1,0 -16,0" />
+    <!-- Player gold piece bottom-left -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M24,84m-8,0a8,8 0 1,0 16,0a8,8 0 1,0 -16,0" />
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M24,84m-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0" />
+    <!-- Player crowned King piece center-right -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M64,64m-8.5,0a8.5,8.5 0 1,0 17,0a8.5,8.5 0 1,0 -17,0" />
+    <path
+        android:fillColor="#FFFBEB"
+        android:pathData="M58.5,67l1,-6l3,2.5l2.5,-4.5l2.5,4.5l3,-2.5l1,6z" />
+</vector>

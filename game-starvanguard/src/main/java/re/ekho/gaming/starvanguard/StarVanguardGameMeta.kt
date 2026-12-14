@@ -15,6 +15,6 @@ object StarVanguardGameMeta {
         badgeCount = 28,
         accentPrimaryHex = 0xFFA78BFAL,
         accentSecondaryHex = 0xFF38BDF8L,
-        isNew = true
+        isNew = false
     )
 }

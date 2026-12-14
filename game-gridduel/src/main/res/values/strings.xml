@@ -1,0 +1,11 @@
+<resources>
+    <string name="gridduel_title">GridDuel</string>
+    <string name="gridduel_subtitle">Morpion 1J IA &amp; 2J • 120 défis</string>
+    <string name="gridduel_title_victory">DUEL REMPORTÉ !</string>
+    <string name="gridduel_title_gameover">DÉFAITE DANS L\'ARÈNE</string>
+    <string name="gridduel_title_campaign_complete">ARÈNE DES ORACLES CONQUISE !</string>
+    <string name="gridduel_action_local_2p">Duel 2 Joueurs (J1 vs J2)</string>
+    <string name="gridduel_local_2p_subtitle">Partie locale sur grille 3×3 ou 4×4</string>
+    <string name="gridduel_hint_button">Indice</string>
+    <string name="gridduel_replay_instant">Rejouer</string>
+</resources>

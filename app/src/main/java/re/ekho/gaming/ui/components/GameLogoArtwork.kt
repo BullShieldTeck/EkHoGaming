@@ -452,6 +452,200 @@ fun GameLogoArtwork(
                     drawCircle(Color.White, radius = w * 0.042f, center = Offset(w * 0.50f, shipY + h * 0.03f))
                 }
 
+                "skywing" -> {
+                    // Neon pillars top & bottom
+                    val pillarCol = Color(0xFF38BDF8)
+                    val px = w * 0.66f
+                    val pw = w * 0.16f
+                    drawRoundRect(
+                        color = pillarCol,
+                        topLeft = Offset(px, h * 0.06f),
+                        size = Size(pw, h * 0.28f),
+                        cornerRadius = CornerRadius(w * 0.035f, w * 0.035f)
+                    )
+                    drawRoundRect(
+                        color = pillarCol,
+                        topLeft = Offset(px, h * 0.66f),
+                        size = Size(pw, h * 0.28f),
+                        cornerRadius = CornerRadius(w * 0.035f, w * 0.035f)
+                    )
+                    // Golden ring in the gap
+                    drawCircle(
+                        color = Color(0xFFFACC15),
+                        radius = w * 0.075f,
+                        center = Offset(px + pw * 0.5f, h * 0.50f),
+                        style = Stroke(width = w * 0.028f)
+                    )
+                    // Mechanical bird silhouette on the left
+                    val bx = w * 0.31f
+                    val by = h * 0.48f
+                    drawCircle(color = Color(0xFF00F0FF).copy(alpha = 0.28f), radius = w * 0.19f, center = Offset(bx, by))
+                    drawRoundRect(
+                        color = Color(0xFF38BDF8),
+                        topLeft = Offset(bx - w * 0.14f, by - h * 0.09f),
+                        size = Size(w * 0.28f, h * 0.18f),
+                        cornerRadius = CornerRadius(h * 0.09f, h * 0.09f)
+                    )
+                    // Wing
+                    drawRoundRect(
+                        color = Color(0xFFFACC15),
+                        topLeft = Offset(bx - w * 0.10f, by - h * 0.15f),
+                        size = Size(w * 0.14f, h * 0.10f),
+                        cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                    )
+                    // Eye & beak
+                    drawCircle(Color.White, radius = w * 0.036f, center = Offset(bx + w * 0.06f, by - h * 0.02f))
+                    drawCircle(Color(0xFF060913), radius = w * 0.018f, center = Offset(bx + w * 0.07f, by - h * 0.02f))
+                    drawRoundRect(
+                        color = Color(0xFFFB923C),
+                        topLeft = Offset(bx + w * 0.12f, by - h * 0.015f),
+                        size = Size(w * 0.08f, h * 0.045f),
+                        cornerRadius = CornerRadius(w * 0.02f, w * 0.02f)
+                    )
+                }
+
+                "rexdash" -> {
+                    // Retro synthwave sun
+                    drawCircle(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFACC15), Color(0xFFFF2E93))
+                        ),
+                        radius = w * 0.21f,
+                        center = Offset(w * 0.50f, h * 0.34f)
+                    )
+                    // Ground horizon line
+                    drawLine(
+                        color = Color(0xFF22D3EE),
+                        start = Offset(w * 0.08f, h * 0.78f),
+                        end = Offset(w * 0.92f, h * 0.78f),
+                        strokeWidth = w * 0.038f
+                    )
+                    // Cyber-Rex stylized runner on left
+                    val rexCol = Color(0xFF10B981)
+                    drawRoundRect(
+                        color = rexCol,
+                        topLeft = Offset(w * 0.18f, h * 0.44f),
+                        size = Size(w * 0.20f, h * 0.24f),
+                        cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+                    )
+                    drawRoundRect(
+                        color = rexCol,
+                        topLeft = Offset(w * 0.26f, h * 0.35f),
+                        size = Size(w * 0.18f, h * 0.13f),
+                        cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                    )
+                    drawCircle(Color.White, radius = w * 0.025f, center = Offset(w * 0.37f, h * 0.40f))
+                    // Legs
+                    drawRoundRect(color = rexCol, topLeft = Offset(w * 0.21f, h * 0.66f), size = Size(w * 0.05f, h * 0.10f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                    drawRoundRect(color = rexCol, topLeft = Offset(w * 0.31f, h * 0.66f), size = Size(w * 0.05f, h * 0.10f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                    // Neon cactus obstacle on right
+                    val cacCol = Color(0xFFFF2E93)
+                    drawRoundRect(color = cacCol, topLeft = Offset(w * 0.71f, h * 0.52f), size = Size(w * 0.08f, h * 0.25f), cornerRadius = CornerRadius(w * 0.035f, w * 0.035f))
+                    drawRoundRect(color = cacCol, topLeft = Offset(w * 0.64f, h * 0.59f), size = Size(w * 0.07f, h * 0.05f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                    drawRoundRect(color = cacCol, topLeft = Offset(w * 0.79f, h * 0.56f), size = Size(w * 0.07f, h * 0.05f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                }
+
+                "gridduel" -> {
+                    // 3x3 Neon Tic-Tac-Toe grid
+                    val gridCol = Color.White.copy(alpha = 0.25f)
+                    val gStart = w * 0.16f
+                    val gEnd = w * 0.84f
+                    val step = (gEnd - gStart) / 3f
+                    for (i in 1..2) {
+                        val pos = gStart + i * step
+                        drawLine(gridCol, Offset(pos, gStart), Offset(pos, gEnd), strokeWidth = w * 0.032f)
+                        drawLine(gridCol, Offset(gStart, pos), Offset(gEnd, pos), strokeWidth = w * 0.032f)
+                    }
+                    // Diagonal winning cyan X marks
+                    val xCol = Color(0xFF00F0FF)
+                    listOf(0 to 0, 1 to 1, 2 to 2).forEach { (c, r) ->
+                        val cx = gStart + (c + 0.5f) * step
+                        val cy = gStart + (r + 0.5f) * step
+                        val d = step * 0.28f
+                        drawLine(xCol, Offset(cx - d, cy - d), Offset(cx + d, cy + d), strokeWidth = w * 0.048f)
+                        drawLine(xCol, Offset(cx + d, cy - d), Offset(cx - d, cy + d), strokeWidth = w * 0.048f)
+                    }
+                    // Magenta O marks
+                    val oCol = Color(0xFFFF2E93)
+                    listOf(2 to 0, 0 to 2).forEach { (c, r) ->
+                        val cx = gStart + (c + 0.5f) * step
+                        val cy = gStart + (r + 0.5f) * step
+                        drawCircle(oCol, radius = step * 0.28f, center = Offset(cx, cy), style = Stroke(width = w * 0.045f))
+                    }
+                }
+
+                "crowncheckers" -> {
+                    // 4x4 checkerboard mini corner
+                    val margin = w * 0.12f
+                    val cell = (w - margin * 2f) / 4f
+                    for (r in 0 until 4) {
+                        for (c in 0 until 4) {
+                            val isDark = (r + c) % 2 == 1
+                            drawRect(
+                                color = if (isDark) Color(0xFF1E293B) else Color(0xFF334155).copy(alpha = 0.55f),
+                                topLeft = Offset(margin + c * cell, margin + r * cell),
+                                size = Size(cell, cell)
+                            )
+                        }
+                    }
+                    // Red/crimson opponent piece top-right
+                    val oppCx = margin + 2.5f * cell
+                    val oppCy = margin + 0.5f * cell
+                    drawCircle(Color(0xFFF43F5E), radius = cell * 0.36f, center = Offset(oppCx, oppCy))
+                    drawCircle(Color.White.copy(alpha = 0.35f), radius = cell * 0.22f, center = Offset(oppCx, oppCy), style = Stroke(width = 2f))
+                    // Gold crowned King piece center-left
+                    val kingCx = margin + 1.5f * cell
+                    val kingCy = margin + 2.5f * cell
+                    drawCircle(Color(0xFFFACC15).copy(alpha = 0.35f), radius = cell * 0.50f, center = Offset(kingCx, kingCy))
+                    drawCircle(Color(0xFFFACC15), radius = cell * 0.38f, center = Offset(kingCx, kingCy))
+                    drawCircle(Color(0xFF0F172A), radius = cell * 0.14f, center = Offset(kingCx, kingCy))
+                    // Player cyan piece bottom-right
+                    val pCx = margin + 3.5f * cell
+                    val pCy = margin + 3.5f * cell
+                    drawCircle(Color(0xFF00F0FF), radius = cell * 0.34f, center = Offset(pCx, pCy))
+                }
+
+                "poolnova" -> {
+                    // Emerald felt table border
+                    drawRoundRect(
+                        color = Color(0xFF065F46),
+                        topLeft = Offset(w * 0.10f, h * 0.12f),
+                        size = Size(w * 0.80f, h * 0.76f),
+                        cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
+                    )
+                    drawRoundRect(
+                        color = Color(0xFF10B981).copy(alpha = 0.75f),
+                        topLeft = Offset(w * 0.10f, h * 0.12f),
+                        size = Size(w * 0.80f, h * 0.76f),
+                        cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+                        style = Stroke(width = w * 0.032f)
+                    )
+                    // Corner pockets
+                    listOf(
+                        Offset(w * 0.13f, h * 0.15f),
+                        Offset(w * 0.87f, h * 0.15f),
+                        Offset(w * 0.13f, h * 0.85f),
+                        Offset(w * 0.87f, h * 0.85f)
+                    ).forEach { p ->
+                        drawCircle(Color(0xFF030712), radius = w * 0.055f, center = p)
+                    }
+                    // Yellow & Red 8-Pool balls + Black 8 ball
+                    val br = w * 0.105f
+                    drawCircle(Color(0xFFFACC15), radius = br, center = Offset(w * 0.36f, h * 0.36f))
+                    drawCircle(Color(0xFFEF4444), radius = br, center = Offset(w * 0.64f, h * 0.36f))
+                    // Black 8-ball center
+                    drawCircle(Color(0xFF09090B), radius = br * 1.15f, center = Offset(w * 0.50f, h * 0.55f))
+                    drawCircle(Color.White, radius = br * 0.45f, center = Offset(w * 0.50f, h * 0.55f))
+                    // Cue ball & cue stick at bottom
+                    drawCircle(Color.White, radius = br * 0.92f, center = Offset(w * 0.34f, h * 0.73f))
+                    drawLine(
+                        color = Color(0xFFFDE68A),
+                        start = Offset(w * 0.46f, h * 0.77f),
+                        end = Offset(w * 0.82f, h * 0.86f),
+                        strokeWidth = w * 0.038f
+                    )
+                }
+
                 else -> {
                     drawCircle(
                         brush = Brush.radialGradient(

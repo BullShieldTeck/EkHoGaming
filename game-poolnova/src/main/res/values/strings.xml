@@ -1,0 +1,13 @@
+<resources>
+    <string name="poolnova_title">PoolNova</string>
+    <string name="poolnova_title_victory">MANCHE REMPORTÉE !</string>
+    <string name="poolnova_title_gameover">MANCHE PERDUE</string>
+    <string name="poolnova_title_campaign_complete">SALONS DU CLUB EKHO CONQUIS !</string>
+    <string name="poolnova_mode_two_players">Duel 2 Joueurs (J1 vs J2)</string>
+    <string name="poolnova_foul_scratch">Faute : bille blanche empochée ! Bille en main.</string>
+    <string name="poolnova_foul_no_hit">Faute : aucune bille touchée ! Bille en main.</string>
+    <string name="poolnova_foul_wrong_ball">Faute : mauvaise bille touchée en premier !</string>
+    <string name="poolnova_shot_cancelled">Tir annulé</string>
+    <string name="poolnova_ball_in_hand">Bille en main : glissez la blanche pour la placer</string>
+    <string name="poolnova_no_apostrophe_check">L\'arène de billard 8-Pool d\'EkHo Gaming</string>
+</resources>

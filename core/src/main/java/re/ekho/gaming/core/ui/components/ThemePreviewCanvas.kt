@@ -23,6 +23,11 @@ enum class ThemePreviewStyle {
     ORBSTRIKE,
     FUSE2048,
     STARVANGUARD,
+    SKYWING,
+    REXDASH,
+    GRIDDUEL,
+    CROWNCHECKERS,
+    POOLNOVA,
     GENERIC
 }
 
@@ -241,6 +246,56 @@ fun CoreThemeMiniPreviewCanvas(
                 size = Size(4f, 14f),
                 cornerRadius = CornerRadius(2f, 2f)
             )
+        } else if (previewStyle == ThemePreviewStyle.SKYWING) {
+            val pillarCol = palette.getOrElse(0) { themeItem.accentPrimary }
+            drawRoundRect(color = pillarCol, topLeft = Offset(size.width * 0.56f, 0f), size = Size(18f, 26f), cornerRadius = CornerRadius(4f, 4f))
+            drawRoundRect(color = pillarCol, topLeft = Offset(size.width * 0.56f, 48f), size = Size(18f, size.height - 48f), cornerRadius = CornerRadius(4f, 4f))
+            drawCircle(color = themeItem.highlightGold, radius = 9f, center = Offset(size.width * 0.28f, size.height * 0.48f))
+            drawCircle(color = Color.White, radius = 2.8f, center = Offset(size.width * 0.30f, size.height * 0.45f))
+        } else if (previewStyle == ThemePreviewStyle.REXDASH) {
+            val groundY = size.height - 16f
+            drawLine(color = themeItem.accentPrimary.copy(alpha = 0.7f), start = Offset(12f, groundY), end = Offset(size.width - 12f, groundY), strokeWidth = 3f)
+            drawRoundRect(color = themeItem.highlightGold, topLeft = Offset(size.width * 0.20f, groundY - 22f), size = Size(16f, 22f), cornerRadius = CornerRadius(4f, 4f))
+            val cacCol = palette.getOrElse(2) { themeItem.accentSecondary }
+            drawRoundRect(color = cacCol, topLeft = Offset(size.width * 0.66f, groundY - 18f), size = Size(10f, 18f), cornerRadius = CornerRadius(3f, 3f))
+            drawRoundRect(color = cacCol, topLeft = Offset(size.width * 0.74f, groundY - 12f), size = Size(8f, 12f), cornerRadius = CornerRadius(2.5f, 2.5f))
+        } else if (previewStyle == ThemePreviewStyle.GRIDDUEL) {
+            val cell = 16f
+            val step = cell + 3f
+            val sx = (size.width - step * 3f) * 0.5f
+            val sy = (size.height - step * 3f) * 0.5f
+            for (r in 0..2) {
+                for (c in 0..2) {
+                    val x = sx + c * step
+                    val y = sy + r * step
+                    drawRoundRect(color = Color.White.copy(alpha = 0.1f), topLeft = Offset(x, y), size = Size(cell, cell), cornerRadius = CornerRadius(3f, 3f))
+                    if ((r + c) % 2 == 0) {
+                        drawCircle(color = themeItem.accentPrimary, radius = 4.5f, center = Offset(x + cell * 0.5f, y + cell * 0.5f))
+                    } else if (r == 0 && c == 1 || r == 2 && c == 1) {
+                        drawCircle(color = themeItem.accentSecondary, radius = 4.5f, center = Offset(x + cell * 0.5f, y + cell * 0.5f))
+                    }
+                }
+            }
+        } else if (previewStyle == ThemePreviewStyle.CROWNCHECKERS) {
+            val sq = 13f
+            val sx = (size.width - sq * 6f) * 0.5f
+            val sy = 10f
+            for (r in 0..3) {
+                for (c in 0..5) {
+                    val dark = (r + c) % 2 == 1
+                    val x = sx + c * sq
+                    val y = sy + r * sq
+                    drawRect(color = if (dark) Color.Black.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f), topLeft = Offset(x, y), size = Size(sq, sq))
+                    if (dark && r == 0) drawCircle(color = themeItem.explosiveColor, radius = 4.2f, center = Offset(x + sq * 0.5f, y + sq * 0.5f))
+                    if (dark && r == 3) drawCircle(color = themeItem.highlightGold, radius = 4.2f, center = Offset(x + sq * 0.5f, y + sq * 0.5f))
+                }
+            }
+        } else if (previewStyle == ThemePreviewStyle.POOLNOVA) {
+            drawRoundRect(color = Color(0xFF065F46), topLeft = Offset(18f, 10f), size = Size(size.width - 36f, size.height - 20f), cornerRadius = CornerRadius(10f, 10f))
+            drawCircle(color = Color(0xFFFACC15), radius = 7f, center = Offset(size.width * 0.36f, size.height * 0.42f))
+            drawCircle(color = Color(0xFFEF4444), radius = 7f, center = Offset(size.width * 0.52f, size.height * 0.38f))
+            drawCircle(color = Color(0xFF111827), radius = 7f, center = Offset(size.width * 0.64f, size.height * 0.54f))
+            drawCircle(color = Color.White, radius = 6.5f, center = Offset(size.width * 0.25f, size.height * 0.58f))
         } else {
             val cell = 14f
             val gap = 2f

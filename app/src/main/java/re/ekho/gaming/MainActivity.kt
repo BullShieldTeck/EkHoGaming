@@ -25,13 +25,18 @@ import re.ekho.gaming.astrastack.AstraStackGameHost
 import re.ekho.gaming.core.ui.components.UpdateCheckDialog
 import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.PrismBreakTheme
+import re.ekho.gaming.crowncheckers.CrownCheckersGameHost
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.fuse2048.Fuse2048GameHost
+import re.ekho.gaming.gridduel.GridDuelGameHost
 import re.ekho.gaming.jungleblast.JungleBlastGameHost
 import re.ekho.gaming.orbstrike.OrbStrikeGameHost
 import re.ekho.gaming.pacnova.PacNovaGameHost
+import re.ekho.gaming.poolnova.PoolNovaGameHost
 import re.ekho.gaming.prismbreak.PrismBreakGameHost
+import re.ekho.gaming.rexdash.RexDashGameHost
+import re.ekho.gaming.skywing.SkyWingGameHost
 import re.ekho.gaming.starvanguard.StarVanguardGameHost
 import re.ekho.gaming.viperflux.ViperFluxGameHost
 import re.ekho.gaming.ui.HubScreen
@@ -153,6 +158,41 @@ class MainActivity : ComponentActivity() {
                     GameRegistry.GAME_STARVANGUARD -> {
                         StarVanguardGameHost(
                             repository = viewModel.starVanguardRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_SKYWING -> {
+                        SkyWingGameHost(
+                            repository = viewModel.skyWingRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_REXDASH -> {
+                        RexDashGameHost(
+                            repository = viewModel.rexDashRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_GRIDDUEL -> {
+                        GridDuelGameHost(
+                            repository = viewModel.gridDuelRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_CROWNCHECKERS -> {
+                        CrownCheckersGameHost(
+                            repository = viewModel.crownCheckersRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_POOLNOVA -> {
+                        PoolNovaGameHost(
+                            repository = viewModel.poolNovaRepository,
                             bridge = viewModel.gameBridge
                         )
                     }

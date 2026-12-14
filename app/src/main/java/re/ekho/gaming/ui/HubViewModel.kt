@@ -47,17 +47,22 @@ import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.core.update.UpdateCheckUiState
 import re.ekho.gaming.core.update.UpdateChecker
+import re.ekho.gaming.crowncheckers.data.CrownCheckersRepository
 import re.ekho.gaming.data.BackupMergeSummary
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.data.HubState
 import re.ekho.gaming.fuse2048.data.Fuse2048Repository
+import re.ekho.gaming.gridduel.data.GridDuelRepository
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.notifications.HubStreakReminderManager
 import re.ekho.gaming.orbstrike.data.OrbStrikeRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
+import re.ekho.gaming.poolnova.data.PoolNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import re.ekho.gaming.rexdash.data.RexDashRepository
+import re.ekho.gaming.skywing.data.SkyWingRepository
 import re.ekho.gaming.starvanguard.data.StarVanguardRepository
 import re.ekho.gaming.viperflux.data.ViperFluxRepository
 import java.util.UUID
@@ -82,6 +87,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val orbStrikeRepository = OrbStrikeRepository(appContext)
     val fuse2048Repository = Fuse2048Repository(appContext)
     val starVanguardRepository = StarVanguardRepository(appContext)
+    val skyWingRepository = SkyWingRepository(appContext)
+    val rexDashRepository = RexDashRepository(appContext)
+    val gridDuelRepository = GridDuelRepository(appContext)
+    val crownCheckersRepository = CrownCheckersRepository(appContext)
+    val poolNovaRepository = PoolNovaRepository(appContext)
     val customThemeStore = CustomThemeStore(appContext)
 
     val musicEngine = MusicEngine(appContext)
@@ -182,11 +192,37 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private val batch3StatsFlow = combine(
+        hubState,
+        skyWingRepository.progressFlow,
+        rexDashRepository.progressFlow,
+        gridDuelRepository.progressFlow,
+        crownCheckersRepository.progressFlow
+    ) { hub, sky, rex, grid, crown ->
+        mapOf(
+            GameRegistry.GAME_SKYWING to sky.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_REXDASH to rex.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_GRIDDUEL to grid.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_CROWNCHECKERS to crown.toSummaryStats(hub.bestStreakDays)
+        )
+    }
+
+    private val batch4StatsFlow = combine(
+        hubState,
+        poolNovaRepository.progressFlow
+    ) { hub, pool ->
+        mapOf(
+            GameRegistry.GAME_POOLNOVA to pool.toSummaryStats(hub.bestStreakDays)
+        )
+    }
+
     val gameStats: StateFlow<Map<String, GameSummaryStats>> = combine(
         batch1StatsFlow,
-        batch2StatsFlow
-    ) { firstBatch, secondBatch ->
-        firstBatch + secondBatch
+        batch2StatsFlow,
+        batch3StatsFlow,
+        batch4StatsFlow
+    ) { firstBatch, secondBatch, thirdBatch, fourthBatch ->
+        firstBatch + secondBatch + thirdBatch + fourthBatch
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -198,7 +234,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             GameRegistry.GAME_VIPERFLUX to GameSummaryStats(),
             GameRegistry.GAME_ORBSTRIKE to GameSummaryStats(),
             GameRegistry.GAME_FUSE2048 to GameSummaryStats(),
-            GameRegistry.GAME_STARVANGUARD to GameSummaryStats()
+            GameRegistry.GAME_STARVANGUARD to GameSummaryStats(),
+            GameRegistry.GAME_SKYWING to GameSummaryStats(),
+            GameRegistry.GAME_REXDASH to GameSummaryStats(),
+            GameRegistry.GAME_GRIDDUEL to GameSummaryStats(),
+            GameRegistry.GAME_CROWNCHECKERS to GameSummaryStats(),
+            GameRegistry.GAME_POOLNOVA to GameSummaryStats()
         )
     )
 
@@ -366,12 +407,20 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 fuse2048Repository.progressFlow,
                 starVanguardRepository.progressFlow
             ) { v, o, f, s -> listOf(v, o, f, s) }
+            val gamesBatchC = combine(
+                skyWingRepository.progressFlow,
+                rexDashRepository.progressFlow,
+                gridDuelRepository.progressFlow,
+                crownCheckersRepository.progressFlow,
+                poolNovaRepository.progressFlow
+            ) { sk, rx, gd, cc, pn -> listOf(sk, rx, gd, cc, pn) }
             combine(
                 hubState,
                 gamesBatchA,
                 gamesBatchB,
+                gamesBatchC,
                 customThemes
-            ) { hub, _, _, _ -> hub }
+            ) { hub, _, _, _, _ -> hub }
                 .collect { hub ->
                     if (!isApplyingCloudRestore && isConnectedAccount(hub)) {
                         scheduleCloudSaveSync(hub)
@@ -501,6 +550,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 GameRegistry.GAME_ORBSTRIKE -> orbStrikeRepository.eraseAllSavedData()
                 GameRegistry.GAME_FUSE2048 -> fuse2048Repository.eraseAllSavedData()
                 GameRegistry.GAME_STARVANGUARD -> starVanguardRepository.eraseAllSavedData()
+                GameRegistry.GAME_SKYWING -> skyWingRepository.eraseAllSavedData()
+                GameRegistry.GAME_REXDASH -> rexDashRepository.eraseAllSavedData()
+                GameRegistry.GAME_GRIDDUEL -> gridDuelRepository.eraseAllSavedData()
+                GameRegistry.GAME_CROWNCHECKERS -> crownCheckersRepository.eraseAllSavedData()
+                GameRegistry.GAME_POOLNOVA -> poolNovaRepository.eraseAllSavedData()
             }
             _statusBanner.value = "Sauvegarde de ${def.title} effacée."
         }
@@ -716,6 +770,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                         orbStrikeRepository = orbStrikeRepository,
                         fuse2048Repository = fuse2048Repository,
                         starVanguardRepository = starVanguardRepository,
+                        skyWingRepository = skyWingRepository,
+                        rexDashRepository = rexDashRepository,
+                        gridDuelRepository = gridDuelRepository,
+                        crownCheckersRepository = crownCheckersRepository,
+                        poolNovaRepository = poolNovaRepository,
                         customThemeStore = customThemeStore
                     )
                     appContext.contentResolver.openOutputStream(destUri)?.use { out ->
@@ -755,6 +814,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 orbStrikeRepository = orbStrikeRepository,
                 fuse2048Repository = fuse2048Repository,
                 starVanguardRepository = starVanguardRepository,
+                skyWingRepository = skyWingRepository,
+                rexDashRepository = rexDashRepository,
+                gridDuelRepository = gridDuelRepository,
+                crownCheckersRepository = crownCheckersRepository,
+                poolNovaRepository = poolNovaRepository,
                 customThemeStore = customThemeStore
             )
             _statusBanner.value = result.fold(
@@ -931,6 +995,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                                 orbStrikeRepository = orbStrikeRepository,
                                 fuse2048Repository = fuse2048Repository,
                                 starVanguardRepository = starVanguardRepository,
+                                skyWingRepository = skyWingRepository,
+                                rexDashRepository = rexDashRepository,
+                                gridDuelRepository = gridDuelRepository,
+                                crownCheckersRepository = crownCheckersRepository,
+                                poolNovaRepository = poolNovaRepository,
                                 customThemeStore = customThemeStore
                             )
                             mergeSummary = mergeResult.getOrNull()
@@ -964,6 +1033,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                             orbStrikeRepository = orbStrikeRepository,
                             fuse2048Repository = fuse2048Repository,
                             starVanguardRepository = starVanguardRepository,
+                            skyWingRepository = skyWingRepository,
+                            rexDashRepository = rexDashRepository,
+                            gridDuelRepository = gridDuelRepository,
+                            crownCheckersRepository = crownCheckersRepository,
+                            poolNovaRepository = poolNovaRepository,
                             customThemeStore = customThemeStore
                         )
                         lastCloudSaveHash = restoredPayload.contentHash
@@ -1216,6 +1290,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val orb = orbStrikeRepository.progressFlow.first()
         val fuse = fuse2048Repository.progressFlow.first()
         val star = starVanguardRepository.progressFlow.first()
+        val sky = skyWingRepository.progressFlow.first()
+        val rex = rexDashRepository.progressFlow.first()
+        val grid = gridDuelRepository.progressFlow.first()
+        val crown = crownCheckersRepository.progressFlow.first()
+        val pool = poolNovaRepository.progressFlow.first()
         return mapOf(
             GameRegistry.GAME_ASTRASTACK to astra.toSummaryStats(bestStreakDays),
             GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(bestStreakDays),
@@ -1224,7 +1303,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             GameRegistry.GAME_VIPERFLUX to viper.toSummaryStats(bestStreakDays),
             GameRegistry.GAME_ORBSTRIKE to orb.toSummaryStats(bestStreakDays),
             GameRegistry.GAME_FUSE2048 to fuse.toSummaryStats(bestStreakDays),
-            GameRegistry.GAME_STARVANGUARD to star.toSummaryStats(bestStreakDays)
+            GameRegistry.GAME_STARVANGUARD to star.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_SKYWING to sky.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_REXDASH to rex.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_GRIDDUEL to grid.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_CROWNCHECKERS to crown.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_POOLNOVA to pool.toSummaryStats(bestStreakDays)
         )
     }
 
@@ -1468,6 +1552,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 orbStrikeRepository = orbStrikeRepository,
                 fuse2048Repository = fuse2048Repository,
                 starVanguardRepository = starVanguardRepository,
+                skyWingRepository = skyWingRepository,
+                rexDashRepository = rexDashRepository,
+                gridDuelRepository = gridDuelRepository,
+                crownCheckersRepository = crownCheckersRepository,
+                poolNovaRepository = poolNovaRepository,
                 customThemeStore = customThemeStore
             )
             if (!force && lastCloudSaveHash == payload.contentHash) return

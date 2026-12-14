@@ -18,14 +18,19 @@ import re.ekho.gaming.core.data.CustomThemeSpec
 import re.ekho.gaming.core.data.CustomThemeStore
 import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.SoundTimbre
+import re.ekho.gaming.crowncheckers.data.CrownCheckersRepository
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.fuse2048.data.Fuse2048Repository
+import re.ekho.gaming.gridduel.data.GridDuelRepository
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.orbstrike.data.OrbStrikeRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
+import re.ekho.gaming.poolnova.data.PoolNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import re.ekho.gaming.rexdash.data.RexDashRepository
+import re.ekho.gaming.skywing.data.SkyWingRepository
 import re.ekho.gaming.starvanguard.data.StarVanguardRepository
 import re.ekho.gaming.viperflux.data.ViperFluxRepository
 
@@ -41,6 +46,11 @@ class HubUnitTest {
     private lateinit var orbStrikeRepository: OrbStrikeRepository
     private lateinit var fuse2048Repository: Fuse2048Repository
     private lateinit var starVanguardRepository: StarVanguardRepository
+    private lateinit var skyWingRepository: SkyWingRepository
+    private lateinit var rexDashRepository: RexDashRepository
+    private lateinit var gridDuelRepository: GridDuelRepository
+    private lateinit var crownCheckersRepository: CrownCheckersRepository
+    private lateinit var poolNovaRepository: PoolNovaRepository
     private lateinit var customThemeStore: CustomThemeStore
 
     @Before
@@ -55,6 +65,11 @@ class HubUnitTest {
         orbStrikeRepository = OrbStrikeRepository(app)
         fuse2048Repository = Fuse2048Repository(app)
         starVanguardRepository = StarVanguardRepository(app)
+        skyWingRepository = SkyWingRepository(app)
+        rexDashRepository = RexDashRepository(app)
+        gridDuelRepository = GridDuelRepository(app)
+        crownCheckersRepository = CrownCheckersRepository(app)
+        poolNovaRepository = PoolNovaRepository(app)
         customThemeStore = CustomThemeStore(app)
 
         hubRepository.eraseAllHubData()
@@ -66,6 +81,11 @@ class HubUnitTest {
         orbStrikeRepository.eraseAllSavedData()
         fuse2048Repository.eraseAllSavedData()
         starVanguardRepository.eraseAllSavedData()
+        skyWingRepository.eraseAllSavedData()
+        rexDashRepository.eraseAllSavedData()
+        gridDuelRepository.eraseAllSavedData()
+        crownCheckersRepository.eraseAllSavedData()
+        poolNovaRepository.eraseAllSavedData()
         customThemeStore.clearAll()
     }
 
@@ -81,7 +101,12 @@ class HubUnitTest {
                 GameRegistry.GAME_VIPERFLUX,
                 GameRegistry.GAME_ORBSTRIKE,
                 GameRegistry.GAME_FUSE2048,
-                GameRegistry.GAME_STARVANGUARD
+                GameRegistry.GAME_STARVANGUARD,
+                GameRegistry.GAME_SKYWING,
+                GameRegistry.GAME_REXDASH,
+                GameRegistry.GAME_GRIDDUEL,
+                GameRegistry.GAME_CROWNCHECKERS,
+                GameRegistry.GAME_POOLNOVA
             ),
             state.installedGameIds
         )
@@ -99,10 +124,28 @@ class HubUnitTest {
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_ORBSTRIKE))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_FUSE2048))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_STARVANGUARD))
-        assertEquals(8, GameRegistry.allGames.size)
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_SKYWING))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_REXDASH))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_GRIDDUEL))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_CROWNCHECKERS))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_POOLNOVA))
+        assertEquals(13, GameRegistry.allGames.size)
         assertFalse(GameRegistry.isPreinstalled("future_downloadable_game"))
         assertEquals(
-            listOf("Puzzle", "Casse-Briques", "Labyrinthe", "Serpent", "Bulles", "Fusion", "Tir Spatial"),
+            listOf(
+                "Puzzle",
+                "Casse-Briques",
+                "Labyrinthe",
+                "Serpent",
+                "Bulles",
+                "Fusion",
+                "Tir Spatial",
+                "Vol Arcade",
+                "Runner",
+                "Morpion",
+                "Dames",
+                "Billard"
+            ),
             GameRegistry.allGames.map { it.category }.distinct()
         )
     }
@@ -143,6 +186,11 @@ class HubUnitTest {
         hubRepository.uninstallGame(GameRegistry.GAME_ORBSTRIKE)
         hubRepository.uninstallGame(GameRegistry.GAME_FUSE2048)
         hubRepository.uninstallGame(GameRegistry.GAME_STARVANGUARD)
+        hubRepository.uninstallGame(GameRegistry.GAME_SKYWING)
+        hubRepository.uninstallGame(GameRegistry.GAME_REXDASH)
+        hubRepository.uninstallGame(GameRegistry.GAME_GRIDDUEL)
+        hubRepository.uninstallGame(GameRegistry.GAME_CROWNCHECKERS)
+        hubRepository.uninstallGame(GameRegistry.GAME_POOLNOVA)
 
         val stateAfterUninstall = hubRepository.hubStateFlow.first()
         assertTrue(stateAfterUninstall.installedGameIds.isEmpty())
@@ -249,6 +297,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
 
@@ -264,6 +317,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(badResult.isFailure)
@@ -279,6 +337,11 @@ class HubUnitTest {
         orbStrikeRepository.eraseAllSavedData()
         fuse2048Repository.eraseAllSavedData()
         starVanguardRepository.eraseAllSavedData()
+        skyWingRepository.eraseAllSavedData()
+        rexDashRepository.eraseAllSavedData()
+        gridDuelRepository.eraseAllSavedData()
+        crownCheckersRepository.eraseAllSavedData()
+        poolNovaRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         val restoreResult = HubBackupManager.importFullBackupJson(
@@ -292,11 +355,16 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restoreResult.isSuccess)
         val summary = restoreResult.getOrThrow()
-        assertEquals(8, summary.gamesRestored)
+        assertEquals(13, summary.gamesRestored)
         assertEquals(1, summary.customThemesRestored)
 
         val restoredHub = hubRepository.hubStateFlow.first()
@@ -310,7 +378,12 @@ class HubUnitTest {
                 GameRegistry.GAME_VIPERFLUX,
                 GameRegistry.GAME_ORBSTRIKE,
                 GameRegistry.GAME_FUSE2048,
-                GameRegistry.GAME_STARVANGUARD
+                GameRegistry.GAME_STARVANGUARD,
+                GameRegistry.GAME_SKYWING,
+                GameRegistry.GAME_REXDASH,
+                GameRegistry.GAME_GRIDDUEL,
+                GameRegistry.GAME_CROWNCHECKERS,
+                GameRegistry.GAME_POOLNOVA
             ),
             restoredHub.installedGameIds
         )
@@ -355,6 +428,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
 
@@ -375,6 +453,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restoreResult.isSuccess)
@@ -409,6 +492,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         Thread.sleep(5)
@@ -422,6 +510,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertFalse(payload1.compactJson.contains("\n  "))
@@ -446,6 +539,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertFalse(payload1.contentHash == payload3.contentHash)
@@ -463,6 +561,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restore.isSuccess)
@@ -496,6 +599,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore,
             pretty = false
         )
@@ -510,6 +618,11 @@ class HubUnitTest {
         orbStrikeRepository.eraseAllSavedData()
         fuse2048Repository.eraseAllSavedData()
         starVanguardRepository.eraseAllSavedData()
+        skyWingRepository.eraseAllSavedData()
+        rexDashRepository.eraseAllSavedData()
+        gridDuelRepository.eraseAllSavedData()
+        crownCheckersRepository.eraseAllSavedData()
+        poolNovaRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         hubRepository.recordDailyActivity(day20200 + 1) // Consecutive day -> should merge with Cloud streak 4 -> 5!
@@ -532,12 +645,17 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(mergeResult.isSuccess)
         val summary = mergeResult.getOrThrow()
         assertTrue(summary.mergedLocalProgress)
-        assertEquals(8, summary.gamesRestored)
+        assertEquals(13, summary.gamesRestored)
         assertEquals(2, summary.customThemesRestored)
 
         val mergedHub = hubRepository.hubStateFlow.first()
@@ -575,6 +693,11 @@ class HubUnitTest {
         orbStrikeRepository.eraseAllSavedData()
         fuse2048Repository.eraseAllSavedData()
         starVanguardRepository.eraseAllSavedData()
+        skyWingRepository.eraseAllSavedData()
+        rexDashRepository.eraseAllSavedData()
+        gridDuelRepository.eraseAllSavedData()
+        crownCheckersRepository.eraseAllSavedData()
+        poolNovaRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         val cleanRestore = HubBackupManager.mergeCloudBackupJson(
@@ -588,6 +711,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         ).getOrThrow()
         assertFalse(cleanRestore.mergedLocalProgress)
@@ -621,6 +749,11 @@ class HubUnitTest {
     @Test
     fun customGameOrderPersistsAndSurvivesBackup() = runTest {
         val customOrder = listOf(
+            GameRegistry.GAME_POOLNOVA,
+            GameRegistry.GAME_CROWNCHECKERS,
+            GameRegistry.GAME_GRIDDUEL,
+            GameRegistry.GAME_REXDASH,
+            GameRegistry.GAME_SKYWING,
             GameRegistry.GAME_STARVANGUARD,
             GameRegistry.GAME_FUSE2048,
             GameRegistry.GAME_ORBSTRIKE,
@@ -645,6 +778,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
 
@@ -662,6 +800,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         )
         assertEquals(customOrder, hubRepository.hubStateFlow.first().gameOrder)
@@ -738,6 +881,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore,
             pretty = false
         )
@@ -757,6 +905,11 @@ class HubUnitTest {
             orbStrikeRepository = orbStrikeRepository,
             fuse2048Repository = fuse2048Repository,
             starVanguardRepository = starVanguardRepository,
+            skyWingRepository = skyWingRepository,
+            rexDashRepository = rexDashRepository,
+            gridDuelRepository = gridDuelRepository,
+            crownCheckersRepository = crownCheckersRepository,
+            poolNovaRepository = poolNovaRepository,
             customThemeStore = customThemeStore
         ).getOrThrow()
         assertEquals(games.size, restoreSummary.gamesRestored)

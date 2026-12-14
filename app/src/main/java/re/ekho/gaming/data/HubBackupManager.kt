@@ -5,11 +5,16 @@ import org.json.JSONObject
 import re.ekho.gaming.astrastack.data.AstraStackRepository
 import re.ekho.gaming.core.data.CustomThemeStore
 import re.ekho.gaming.core.leaderboard.LeaderboardClient
+import re.ekho.gaming.crowncheckers.data.CrownCheckersRepository
 import re.ekho.gaming.fuse2048.data.Fuse2048Repository
+import re.ekho.gaming.gridduel.data.GridDuelRepository
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.orbstrike.data.OrbStrikeRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
+import re.ekho.gaming.poolnova.data.PoolNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import re.ekho.gaming.rexdash.data.RexDashRepository
+import re.ekho.gaming.skywing.data.SkyWingRepository
 import re.ekho.gaming.starvanguard.data.StarVanguardRepository
 import re.ekho.gaming.viperflux.data.ViperFluxRepository
 
@@ -50,6 +55,11 @@ object HubBackupManager {
         orbStrikeRepository: OrbStrikeRepository,
         fuse2048Repository: Fuse2048Repository,
         starVanguardRepository: StarVanguardRepository,
+        skyWingRepository: SkyWingRepository,
+        rexDashRepository: RexDashRepository,
+        gridDuelRepository: GridDuelRepository,
+        crownCheckersRepository: CrownCheckersRepository,
+        poolNovaRepository: PoolNovaRepository,
         customThemeStore: CustomThemeStore,
         pretty: Boolean = true
     ): String {
@@ -63,6 +73,11 @@ object HubBackupManager {
             orbStrikeObj = orbStrikeRepository.exportStateJson(),
             fuse2048Obj = fuse2048Repository.exportStateJson(),
             starVanguardObj = starVanguardRepository.exportStateJson(),
+            skyWingObj = skyWingRepository.exportStateJson(),
+            rexDashObj = rexDashRepository.exportStateJson(),
+            gridDuelObj = gridDuelRepository.exportStateJson(),
+            crownCheckersObj = crownCheckersRepository.exportStateJson(),
+            poolNovaObj = poolNovaRepository.exportStateJson(),
             themesArr = customThemeStore.exportAllToJsonArray(),
             exportedAtMillis = System.currentTimeMillis()
         )
@@ -79,6 +94,11 @@ object HubBackupManager {
         orbStrikeRepository: OrbStrikeRepository,
         fuse2048Repository: Fuse2048Repository,
         starVanguardRepository: StarVanguardRepository,
+        skyWingRepository: SkyWingRepository,
+        rexDashRepository: RexDashRepository,
+        gridDuelRepository: GridDuelRepository,
+        crownCheckersRepository: CrownCheckersRepository,
+        poolNovaRepository: PoolNovaRepository,
         customThemeStore: CustomThemeStore
     ): CloudBackupPayload {
         val hubObj = hubRepository.exportStateJson()
@@ -90,17 +110,24 @@ object HubBackupManager {
         val orbStrikeObj = orbStrikeRepository.exportStateJson()
         val fuse2048Obj = fuse2048Repository.exportStateJson()
         val starVanguardObj = starVanguardRepository.exportStateJson()
+        val skyWingObj = skyWingRepository.exportStateJson()
+        val rexDashObj = rexDashRepository.exportStateJson()
+        val gridDuelObj = gridDuelRepository.exportStateJson()
+        val crownCheckersObj = crownCheckersRepository.exportStateJson()
+        val poolNovaObj = poolNovaRepository.exportStateJson()
         val themesArr = customThemeStore.exportAllToJsonArray()
 
         val canonicalRoot = assembleBackupJson(
             hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj,
             viperFluxObj, orbStrikeObj, fuse2048Obj, starVanguardObj,
+            skyWingObj, rexDashObj, gridDuelObj, crownCheckersObj, poolNovaObj,
             themesArr, exportedAtMillis = null
         )
         val contentHash = LeaderboardClient.sha256Hex(canonicalRoot.toString())
         val fullRoot = assembleBackupJson(
             hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj,
             viperFluxObj, orbStrikeObj, fuse2048Obj, starVanguardObj,
+            skyWingObj, rexDashObj, gridDuelObj, crownCheckersObj, poolNovaObj,
             themesArr, exportedAtMillis = System.currentTimeMillis()
         )
         return CloudBackupPayload(
@@ -119,6 +146,11 @@ object HubBackupManager {
         orbStrikeObj: JSONObject,
         fuse2048Obj: JSONObject,
         starVanguardObj: JSONObject,
+        skyWingObj: JSONObject,
+        rexDashObj: JSONObject,
+        gridDuelObj: JSONObject,
+        crownCheckersObj: JSONObject,
+        poolNovaObj: JSONObject,
         themesArr: JSONArray,
         exportedAtMillis: Long?
     ): JSONObject = JSONObject().apply {
@@ -137,6 +169,11 @@ object HubBackupManager {
             put(GameRegistry.GAME_ORBSTRIKE, orbStrikeObj)
             put(GameRegistry.GAME_FUSE2048, fuse2048Obj)
             put(GameRegistry.GAME_STARVANGUARD, starVanguardObj)
+            put(GameRegistry.GAME_SKYWING, skyWingObj)
+            put(GameRegistry.GAME_REXDASH, rexDashObj)
+            put(GameRegistry.GAME_GRIDDUEL, gridDuelObj)
+            put(GameRegistry.GAME_CROWNCHECKERS, crownCheckersObj)
+            put(GameRegistry.GAME_POOLNOVA, poolNovaObj)
         })
         put("customThemes", themesArr)
     }
@@ -152,6 +189,11 @@ object HubBackupManager {
         orbStrikeRepository: OrbStrikeRepository,
         fuse2048Repository: Fuse2048Repository,
         starVanguardRepository: StarVanguardRepository,
+        skyWingRepository: SkyWingRepository,
+        rexDashRepository: RexDashRepository,
+        gridDuelRepository: GridDuelRepository,
+        crownCheckersRepository: CrownCheckersRepository,
+        poolNovaRepository: PoolNovaRepository,
         customThemeStore: CustomThemeStore
     ): Result<BackupImportSummary> {
         val parsed = parseAndValidateBackup(rawJson).getOrElse { return Result.failure(it) }
@@ -192,6 +234,26 @@ object HubBackupManager {
             starVanguardRepository.importStateJson(it)
             gamesRestored++
         }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_SKYWING)?.let {
+            skyWingRepository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_REXDASH)?.let {
+            rexDashRepository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_GRIDDUEL)?.let {
+            gridDuelRepository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_CROWNCHECKERS)?.let {
+            crownCheckersRepository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_POOLNOVA)?.let {
+            poolNovaRepository.importStateJson(it)
+            gamesRestored++
+        }
 
         customThemeStore.replaceAllFromJsonArray(parsed.themesArr)
 
@@ -214,6 +276,11 @@ object HubBackupManager {
         orbStrikeRepository: OrbStrikeRepository,
         fuse2048Repository: Fuse2048Repository,
         starVanguardRepository: StarVanguardRepository,
+        skyWingRepository: SkyWingRepository,
+        rexDashRepository: RexDashRepository,
+        gridDuelRepository: GridDuelRepository,
+        crownCheckersRepository: CrownCheckersRepository,
+        poolNovaRepository: PoolNovaRepository,
         customThemeStore: CustomThemeStore
     ): Result<BackupMergeSummary> {
         val cloud = parseAndValidateBackup(rawCloudJson).getOrElse { return Result.failure(it) }
@@ -227,6 +294,11 @@ object HubBackupManager {
         val localOrbStrike = orbStrikeRepository.exportStateJson()
         val localFuse2048 = fuse2048Repository.exportStateJson()
         val localStarVanguard = starVanguardRepository.exportStateJson()
+        val localSkyWing = skyWingRepository.exportStateJson()
+        val localRexDash = rexDashRepository.exportStateJson()
+        val localGridDuel = gridDuelRepository.exportStateJson()
+        val localCrownCheckers = crownCheckersRepository.exportStateJson()
+        val localPoolNova = poolNovaRepository.exportStateJson()
         val localThemes = customThemeStore.exportAllToJsonArray()
 
         val (mergedHub, hubContributed) = mergeHubStateJson(localHub, cloud.hubObj)
@@ -261,6 +333,26 @@ object HubBackupManager {
         val (mergedStarVanguard, starContributed) = mergeGameStateJson(
             localObj = localStarVanguard,
             cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_STARVANGUARD)
+        )
+        val (mergedSkyWing, skyWingContributed) = mergeGameStateJson(
+            localObj = localSkyWing,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_SKYWING)
+        )
+        val (mergedRexDash, rexDashContributed) = mergeGameStateJson(
+            localObj = localRexDash,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_REXDASH)
+        )
+        val (mergedGridDuel, gridDuelContributed) = mergeGameStateJson(
+            localObj = localGridDuel,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_GRIDDUEL)
+        )
+        val (mergedCrownCheckers, crownCheckersContributed) = mergeGameStateJson(
+            localObj = localCrownCheckers,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_CROWNCHECKERS)
+        )
+        val (mergedPoolNova, poolNovaContributed) = mergeGameStateJson(
+            localObj = localPoolNova,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_POOLNOVA)
         )
         val (mergedThemes, themesContributed) = mergeCustomThemesJsonArray(localThemes, cloud.themesArr)
 
@@ -298,6 +390,26 @@ object HubBackupManager {
             starVanguardRepository.importStateJson(mergedStarVanguard)
             gamesRestored++
         }
+        if (mergedSkyWing != null) {
+            skyWingRepository.importStateJson(mergedSkyWing)
+            gamesRestored++
+        }
+        if (mergedRexDash != null) {
+            rexDashRepository.importStateJson(mergedRexDash)
+            gamesRestored++
+        }
+        if (mergedGridDuel != null) {
+            gridDuelRepository.importStateJson(mergedGridDuel)
+            gamesRestored++
+        }
+        if (mergedCrownCheckers != null) {
+            crownCheckersRepository.importStateJson(mergedCrownCheckers)
+            gamesRestored++
+        }
+        if (mergedPoolNova != null) {
+            poolNovaRepository.importStateJson(mergedPoolNova)
+            gamesRestored++
+        }
         customThemeStore.replaceAllFromJsonArray(mergedThemes)
 
         return Result.success(
@@ -306,7 +418,9 @@ object HubBackupManager {
                 customThemesRestored = mergedThemes.length(),
                 mergedLocalProgress = hubContributed || astraContributed || prismContributed ||
                     pacNovaContributed || jungleContributed || viperContributed ||
-                    orbContributed || fuseContributed || starContributed || themesContributed
+                    orbContributed || fuseContributed || starContributed ||
+                    skyWingContributed || rexDashContributed || gridDuelContributed ||
+                    crownCheckersContributed || poolNovaContributed || themesContributed
             )
         )
     }
@@ -445,6 +559,27 @@ object HubBackupManager {
             "totalSealsBroken" to 0,
             "totalMoves" to 0,
             "totalEnemiesDestroyed" to 0,
+            "totalGatesPassed" to 0,
+            "totalRingsCollected" to 0,
+            "totalFlaps" to 0,
+            "totalDistanceMeters" to 0,
+            "totalObstaclesCleared" to 0,
+            "totalFossilsCollected" to 0,
+            "totalDuelsPlayed" to 0,
+            "totalWins" to 0,
+            "totalMovesPlaced" to 0,
+            "totalThreeInRowWins" to 0,
+            "totalFourInRowWins" to 0,
+            "totalPerfectBlocks" to 0,
+            "bestWinStreak" to 0,
+            "totalCaptures" to 0,
+            "totalMultiCaptures" to 0,
+            "totalKingsPromoted" to 0,
+            "totalBallsPocketed" to 0,
+            "totalEightBallsSunk" to 0,
+            "totalCleanRacks" to 0,
+            "totalAiWins" to 0,
+            "totalTwoPlayerMatches" to 0,
             "customThemesCreated" to 0
         )
         for ((key, defaultVal) in maxKeys) {

@@ -1,0 +1,59 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Deep arctic sky background -->
+    <path
+        android:fillColor="#031320"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Sky glow -->
+    <path
+        android:fillColor="#0A243B"
+        android:pathData="M0,44h108v64h-108z" />
+    <!-- Top celestial pillar -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M62,0h16v30h-16z" />
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M59,26h22v7h-22z" />
+    <!-- Bottom celestial pillar -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M62,64h16v44h-16z" />
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M59,60h22v7h-22z" />
+    <!-- Golden score ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFD166"
+        android:strokeWidth="3.2"
+        android:pathData="M90,46a8,8 0 1,0 0.01,0z" />
+    <!-- Mechanical SkyWing bird -->
+    <!-- Wing back -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M24,48l16,-14l4,14z" />
+    <!-- Body -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M24,52a12,10 0 1,0 24,0a12,10 0 1,0 -24,0z" />
+    <!-- Wing front -->
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M29,51l12,-6l-2,11z" />
+    <!-- Beak -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M47,49l10,3l-10,4z" />
+    <!-- Eye -->
+    <path
+        android:fillColor="#031320"
+        android:pathData="M41,49a2.4,2.4 0 1,0 0.01,0z" />
+    <!-- Tail feathers -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M14,47l12,5l-12,5z" />
+</vector>

@@ -151,6 +151,64 @@ class SoundEngine {
         playTone(startFreq = base, endFreq = base * 0.42f, durationMs = 46, volume = 0.17f)
     }
 
+    fun playWingFlap() {
+        val base = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> 330f
+            SoundTimbre.CRYSTAL_GLASS -> 520f
+            SoundTimbre.LOFI_CHILL, SoundTimbre.MODERN_SOFT -> 260f
+            else -> 380f
+        }
+        playTone(startFreq = base, endFreq = base * 1.48f, durationMs = 45, volume = 0.18f)
+    }
+
+    fun playDinoJump() {
+        val base = when (activeTimbre) {
+            SoundTimbre.RETRO_SYNTH -> 320f
+            SoundTimbre.ZEN_BAMBOO -> 392f
+            else -> 360f
+        }
+        playTone(startFreq = base, endFreq = base * 1.65f, durationMs = 64, volume = 0.20f)
+    }
+
+    fun playBoardMove() {
+        val base = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> 440f
+            SoundTimbre.CRYSTAL_GLASS -> 620f
+            else -> 480f
+        }
+        playTone(startFreq = base, endFreq = base * 1.08f, durationMs = 34, volume = 0.16f)
+    }
+
+    fun playCheckerCapture() {
+        val base = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> 392f
+            SoundTimbre.CRYSTAL_GLASS -> 560f
+            else -> 420f
+        }
+        playSequence(floatArrayOf(base, base * 1.33f), stepMs = 42, volume = 0.22f)
+    }
+
+    fun playPoolCueHit(power: Float = 0.6f) {
+        val p = power.coerceIn(0.15f, 1f)
+        val base = 240f + p * 180f
+        playTone(startFreq = base, endFreq = base * 0.55f, durationMs = 40, volume = 0.16f + p * 0.14f)
+    }
+
+    fun playPoolBallCollide(intensity: Float = 0.5f) {
+        val k = intensity.coerceIn(0.1f, 1f)
+        val base = 780f + k * 420f
+        playTone(startFreq = base, endFreq = base * 0.72f, durationMs = 26, volume = 0.10f + k * 0.12f)
+    }
+
+    fun playPoolPocket() {
+        val root = when (activeTimbre) {
+            SoundTimbre.ZEN_BAMBOO -> 392f
+            SoundTimbre.LOFI_CHILL -> 340f
+            else -> 440f
+        }
+        playSequence(floatArrayOf(root, root * 1.25f, root * 1.5f), stepMs = 46, volume = 0.24f)
+    }
+
     fun playBlockBlastClear(linesCleared: Int, combo: Int) {
         val count = linesCleared.coerceIn(1, 5)
         val clampedCombo = combo.coerceIn(1, 10)

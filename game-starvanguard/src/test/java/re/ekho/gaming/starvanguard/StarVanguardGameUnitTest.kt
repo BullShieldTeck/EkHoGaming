@@ -42,7 +42,7 @@ class StarVanguardGameUnitTest {
         assertEquals(120, meta.levelCount)
         assertEquals(360, meta.maxStars)
         assertEquals(28, meta.badgeCount)
-        assertTrue(meta.isNew)
+        assertFalse(meta.isNew)
     }
 
     @Test
