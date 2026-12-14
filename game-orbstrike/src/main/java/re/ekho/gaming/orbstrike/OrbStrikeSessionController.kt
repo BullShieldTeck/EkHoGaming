@@ -505,6 +505,10 @@ class OrbStrikeSessionController(
         scope.launch { repository.setSoundPackOverride(timbre) }
     }
 
+    fun setAimSensitivity(value: Float) {
+        scope.launch { repository.setAimSensitivity(value.coerceIn(0.5f, 2.0f)) }
+    }
+
     fun previewTimbre(timbre: SoundTimbre) {
         val prev = bridge.soundEngine.activeTimbre
         bridge.soundEngine.activeTimbre = timbre

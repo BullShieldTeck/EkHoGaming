@@ -10,10 +10,13 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -83,6 +86,18 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = activeTheme.isLight
                 controller.isAppearanceLightNavigationBars = activeTheme.isLight
             }
+
+            LaunchedEffect(hubState.keepScreenOn) {
+                if (hubState.keepScreenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+
+            // Preserve Hub scroll position and active genre filter while inside a game
+            val hubGamesListState = rememberLazyListState()
+            var hubSelectedGenre by remember { mutableStateOf<String?>(null) }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 when (activeGameId) {
@@ -187,7 +202,10 @@ class MainActivity : ComponentActivity() {
                                     onOpenAbout = { viewModel.navigateToHub(HubScreen.ABOUT) },
                                     onCheckUpdates = { viewModel.checkForUpdates() },
                                     onReorderGames = { orderedIds -> viewModel.reorderGames(orderedIds) },
-                                    onReorderHapticTick = { viewModel.lightHapticTick() }
+                                    onReorderHapticTick = { viewModel.lightHapticTick() },
+                                    gamesListState = hubGamesListState,
+                                    selectedGenre = hubSelectedGenre,
+                                    onSelectGenre = { hubSelectedGenre = it }
                                 )
 
                                 HubScreen.DATA -> HubDataScreen(
@@ -244,6 +262,7 @@ class MainActivity : ComponentActivity() {
                                     onDeleteMusicPack = { viewModel.deleteMusicPack() },
                                     onToggleHaptics = { viewModel.toggleHaptics() },
                                     onToggleScreenShake = { viewModel.toggleScreenShake() },
+                                    onSetKeepScreenOn = { enabled -> viewModel.setKeepScreenOn(enabled) },
                                     onSetUnlockAllThemes = { unlocked -> viewModel.setUnlockAllThemes(unlocked) },
                                     onSetStreakReminderEnabled = { enabled -> viewModel.setStreakReminderEnabled(enabled) },
                                     onSetStreakReminderTime = { h, m -> viewModel.setStreakReminderTime(h, m) },

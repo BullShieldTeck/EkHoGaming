@@ -44,8 +44,9 @@ object LevelCatalog {
 
         val rows = when {
             isBoss -> 2
-            level <= 10 -> 3
-            level <= 40 -> 4
+            level <= 5 -> 2
+            level <= 20 -> 3
+            level <= 50 -> 4
             level <= 85 -> 4 + if (indexInChapter >= 5) 1 else 0
             else -> 5
         }
@@ -56,12 +57,12 @@ object LevelCatalog {
             else -> 7
         }
 
-        val armoredRatio = (0.08f + difficulty * 0.42f).coerceIn(0.08f, 0.52f)
-        val diverRatio = (0.06f + difficulty * 0.28f).coerceIn(0.06f, 0.34f)
-        val interceptorRatio = if (level >= 8) (0.08f + difficulty * 0.22f).coerceIn(0.08f, 0.30f) else 0f
+        val armoredRatio = (0.06f + difficulty * 0.40f).coerceIn(0.06f, 0.48f)
+        val diverRatio = if (level <= 6) 0f else (0.06f + difficulty * 0.24f).coerceIn(0.06f, 0.30f)
+        val interceptorRatio = if (level >= 10) (0.08f + difficulty * 0.20f).coerceIn(0.08f, 0.28f) else 0f
 
-        val enemySpeed = (0.11f + difficulty * 0.16f + (indexInChapter * 0.005f)).coerceIn(0.11f, 0.30f)
-        val enemyFireInterval = (1.55f - difficulty * 0.88f).coerceIn(0.58f, 1.55f)
+        val enemySpeed = (0.055f + difficulty * 0.115f + (indexInChapter * 0.002f)).coerceIn(0.055f, 0.18f)
+        val enemyFireInterval = (2.20f - difficulty * 1.15f).coerceIn(0.85f, 2.20f)
 
         val baseEnemyScore = rows * cols * 120
         val bossBonus = if (isBoss) 1800 + chapter * 350 else 0
@@ -121,28 +122,30 @@ object LevelCatalog {
             EndlessWaveArchetype.BOSS_MOTHERSHIP -> FormationKind.FORTRESS
         }
 
-        val rows = if (isBoss) 2 else (3 + (tier / 2)).coerceIn(3, 5)
+        val rows = if (isBoss) 2 else if (safeWave == 1) 2 else (3 + (tier / 2)).coerceIn(3, 5)
         val cols = if (isBoss) 5 else (5 + (tier % 3)).coerceIn(5, 7)
 
         val armoredRatio = when (archetype) {
-            EndlessWaveArchetype.ARMORED_PHALANX -> (0.45f + scale * 0.25f).coerceAtMost(0.75f)
-            EndlessWaveArchetype.BOSS_MOTHERSHIP -> 0.40f
-            else -> (0.14f + scale * 0.28f).coerceAtMost(0.50f)
+            EndlessWaveArchetype.ARMORED_PHALANX -> (0.40f + scale * 0.25f).coerceAtMost(0.70f)
+            EndlessWaveArchetype.BOSS_MOTHERSHIP -> 0.35f
+            else -> (0.10f + scale * 0.25f).coerceAtMost(0.45f)
         }
-        val diverRatio = when (archetype) {
-            EndlessWaveArchetype.DIVER_AMBUSH -> (0.42f + scale * 0.22f).coerceAtMost(0.65f)
-            else -> (0.10f + scale * 0.18f).coerceAtMost(0.32f)
+        val diverRatio = when {
+            safeWave == 1 -> 0f
+            archetype == EndlessWaveArchetype.DIVER_AMBUSH -> (0.36f + scale * 0.20f).coerceAtMost(0.58f)
+            else -> (0.08f + scale * 0.16f).coerceAtMost(0.26f)
         }
-        val interceptorRatio = when (archetype) {
-            EndlessWaveArchetype.PLASMA_STORM -> (0.36f + scale * 0.24f).coerceAtMost(0.60f)
-            else -> (0.12f + scale * 0.16f).coerceAtMost(0.30f)
+        val interceptorRatio = when {
+            safeWave <= 2 -> 0f
+            archetype == EndlessWaveArchetype.PLASMA_STORM -> (0.30f + scale * 0.22f).coerceAtMost(0.52f)
+            else -> (0.10f + scale * 0.14f).coerceAtMost(0.26f)
         }
 
-        val enemySpeed = (0.13f + scale * 0.18f + if (archetype == EndlessWaveArchetype.SCOUT_SWARM) 0.03f else 0f)
-            .coerceIn(0.13f, 0.34f)
+        val enemySpeed = (0.062f + scale * 0.12f + if (archetype == EndlessWaveArchetype.SCOUT_SWARM) 0.015f else 0f)
+            .coerceIn(0.062f, 0.20f)
         val enemyFireInterval = (
-            1.35f - scale * 0.72f - if (archetype == EndlessWaveArchetype.PLASMA_STORM) 0.18f else 0f
-            ).coerceIn(0.45f, 1.35f)
+            1.95f - scale * 0.95f - if (archetype == EndlessWaveArchetype.PLASMA_STORM) 0.14f else 0f
+            ).coerceIn(0.75f, 1.95f)
         val bossHp = if (isBoss) (24 + tier * 10).coerceIn(24, 110) else 0
         val scoreMult = 1f + tier * 0.18f
 

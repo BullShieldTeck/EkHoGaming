@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -102,6 +103,7 @@ fun GameScreen(
     snapshot: GameRenderSnapshot,
     theme: GameTheme,
     sharedAudio: HubSharedAudioState,
+    aimSensitivity: Float = 1.0f,
     backgroundBitmap: ImageBitmap?,
     onStepVisuals: (Float) -> Unit,
     computeAimTrajectory: (Float) -> List<Pair<Float, Float>>,
@@ -126,13 +128,16 @@ fun GameScreen(
     onNextMusic: () -> Unit = {},
     onSetMusicVolume: (Float) -> Unit = {},
     onSetSoundVolume: (Float) -> Unit = {},
-    onPreviewSfxVolume: () -> Unit = {}
+    onPreviewSfxVolume: () -> Unit = {},
+    onSetAimSensitivity: (Float) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val dragSlopPx = with(density) { 10.dp.toPx() }
+    val currentAimSensitivity by rememberUpdatedState(aimSensitivity)
 
     var showQuitConfirm by remember { mutableStateOf(false) }
     var showMechanicsGuide by remember { mutableStateOf(false) }
+    var aimCancelled by remember { mutableStateOf(false) }
     var pulsePhase by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(snapshot.status) {
@@ -365,7 +370,9 @@ fun GameScreen(
                                 }
 
                                 var dragged = false
-                                var lastAngle = angleFor(down.position.x, down.position.y)
+                                val startAngle = angleFor(down.position.x, down.position.y)
+                                var lastAngle = startAngle
+                                aimCancelled = false
                                 if (!downOnCannon) {
                                     onUpdateAim(lastAngle, true)
                                 }
@@ -374,9 +381,13 @@ fun GameScreen(
                                     val event = awaitPointerEvent()
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                                     if (change == null || !change.pressed) {
+                                        val wasCancelled = aimCancelled
+                                        aimCancelled = false
                                         if (downOnCannon && !dragged) {
                                             onClearAim()
                                             onSwapOrb()
+                                        } else if (wasCancelled) {
+                                            onClearAim()
                                         } else {
                                             onFireOrb(lastAngle)
                                         }
@@ -387,8 +398,18 @@ fun GameScreen(
                                     }
                                     if (dragged || !downOnCannon) {
                                         change.consume()
-                                        lastAngle = angleFor(change.position.x, change.position.y)
-                                        onUpdateAim(lastAngle, true)
+                                        val inCancelZone = change.position.y >= cannonPxY - unit * 0.45f
+                                        if (inCancelZone) {
+                                            aimCancelled = true
+                                            onClearAim()
+                                        } else {
+                                            aimCancelled = false
+                                            val rawAngle = angleFor(change.position.x, change.position.y)
+                                            val sens = currentAimSensitivity.coerceIn(0.5f, 2.0f)
+                                            lastAngle = (startAngle + (rawAngle - startAngle) * sens)
+                                                .coerceIn((-PI + 0.24).toFloat(), (-0.24).toFloat())
+                                            onUpdateAim(lastAngle, true)
+                                        }
                                     }
                                 }
                             }
@@ -425,28 +446,49 @@ fun GameScreen(
                         )
                     }
 
-                    // Floating banner overlay inside arena Box (never shifts layout!)
-                    val banner = snapshot.bannerText
-                    if (!banner.isNullOrBlank() && snapshot.bannerTimer > 0f) {
-                        val alpha = (snapshot.bannerTimer / 0.5f).coerceIn(0f, 1f)
+                    // Floating aim cancel notice inside arena Box (never shifts layout!)
+                    if (aimCancelled) {
                         Surface(
                             modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 10.dp, start = 14.dp, end = 14.dp)
-                                .alpha(alpha),
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 14.dp, start = 14.dp, end = 14.dp),
                             shape = RoundedCornerShape(50),
-                            color = theme.surfaceElevated.copy(alpha = 0.92f),
-                            border = BorderStroke(1.2.dp, theme.accentPrimary.copy(alpha = 0.75f))
+                            color = theme.surfaceElevated.copy(alpha = 0.94f),
+                            border = BorderStroke(1.2.dp, theme.highlightGold.copy(alpha = 0.85f))
                         ) {
                             Text(
-                                text = banner,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = theme.textPrimary,
+                                text = "Relâchez pour annuler le tir et changer de boule",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = theme.highlightGold,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
+                        }
+                    } else {
+                        val banner = snapshot.bannerText
+                        if (!banner.isNullOrBlank() && snapshot.bannerTimer > 0f) {
+                            val alpha = (snapshot.bannerTimer / 0.5f).coerceIn(0f, 1f)
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 10.dp, start = 14.dp, end = 14.dp)
+                                    .alpha(alpha),
+                                shape = RoundedCornerShape(50),
+                                color = theme.surfaceElevated.copy(alpha = 0.92f),
+                                border = BorderStroke(1.2.dp, theme.accentPrimary.copy(alpha = 0.75f))
+                            ) {
+                                Text(
+                                    text = banner,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = theme.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -595,6 +637,13 @@ fun GameScreen(
 
                         VolumeSliderRow("Musique ${(sharedAudio.musicVolume * 100).toInt()}%", sharedAudio.musicVolume, theme.accentSecondary, theme, onSetMusicVolume)
                         VolumeSliderRow("Bruitages ${(sharedAudio.soundVolume * 100).toInt()}%", sharedAudio.soundVolume, theme.accentPrimary, theme, onSetSoundVolume, onPreviewSfxVolume)
+                        VolumeSliderRow(
+                            label = "Sensibilité visée ${(aimSensitivity * 100).toInt()}%",
+                            value = ((aimSensitivity - 0.5f) / 1.5f).coerceIn(0f, 1f),
+                            accent = theme.highlightGold,
+                            theme = theme,
+                            onValueChange = { norm -> onSetAimSensitivity(0.5f + norm * 1.5f) }
+                        )
                     }
                 },
                 confirmButton = {
@@ -636,7 +685,7 @@ fun GameScreen(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        QuickGuideLine(Icons.Rounded.SwapHoriz, "Visée, Rebond & Échange", "Glissez pour viser avec rebond sur les parois, relâchez pour tirer. Touchez le canon pour échanger l'orbe.", theme.accentPrimary, theme)
+                        QuickGuideLine(Icons.Rounded.SwapHoriz, "Visée, Annulation & Échange", "Glissez pour viser, ramenez vers le canon pour annuler le tir, ou touchez le canon pour échanger l'orbe.", theme.accentPrimary, theme)
                         QuickGuideLine(Icons.Rounded.AutoAwesome, "Orbe Arc-en-ciel & Cascades", "S'associe à toutes les couleurs adjacentes. Détachez les groupes du plafond pour un bonus cascade !", theme.accentSecondary, theme)
                         QuickGuideLine(Icons.Rounded.LocalFireDepartment, "Bombe Solaire 3×3", "Pulvérise une zone 3×3 et détruit les Orbes de Pierre en 1 coup (au lieu de 2 éclats adjacents).", theme.highlightGold, theme)
                         QuickGuideLine(Icons.Rounded.Bolt, "Éclair Horizontal & Titans", "Efface toute une rangée horizontale et inflige 2 dégâts directs aux Titans de Corail.", theme.positiveAccent, theme)

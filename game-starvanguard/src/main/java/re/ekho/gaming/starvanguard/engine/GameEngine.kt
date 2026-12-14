@@ -138,8 +138,8 @@ class GameEngine(
         drops.clear()
         particles.clear()
         formationDir = 1f
-        enemyFireTimer = (levelMeta.enemyFireInterval * 0.75f).coerceAtLeast(0.45f)
-        diveLaunchTimer = 2.2f
+        enemyFireTimer = (levelMeta.enemyFireInterval * 1.15f).coerceAtLeast(1.20f)
+        diveLaunchTimer = 4.5f
         statusBanner = null
         statusBannerIsMalus = false
         statusBannerTimer = 0f
@@ -174,8 +174,8 @@ class GameEngine(
 
         val rows = meta.rows
         val cols = meta.cols
-        val topY = if (meta.isBoss) 0.25f else 0.13f
-        val rowSpacing = 0.068f
+        val topY = if (meta.isBoss) 0.19f else 0.065f
+        val rowSpacing = 0.050f
         val marginX = 0.11f
         val spanX = 1f - marginX * 2f
         val colSpacing = if (cols > 1) spanX / (cols - 1) else 0f
@@ -185,11 +185,11 @@ class GameEngine(
                 if (!shouldPopulateCell(meta.formation, r, c, rows, cols)) continue
                 val x = (marginX + c * colSpacing).coerceIn(0.09f, 0.91f)
                 val vOffset = when (meta.formation) {
-                    FormationKind.V_WING -> abs(c - (cols - 1) / 2f) * 0.022f
-                    FormationKind.WAVE_COLUMNS -> sin(c * 0.9f) * 0.018f
+                    FormationKind.V_WING -> abs(c - (cols - 1) / 2f) * 0.015f
+                    FormationKind.WAVE_COLUMNS -> sin(c * 0.9f) * 0.012f
                     else -> 0f
                 }
-                val y = (topY + r * rowSpacing + vOffset).coerceIn(0.11f, 0.48f)
+                val y = (topY + r * rowSpacing + vOffset).coerceIn(0.06f, 0.32f)
 
                 val roll = rng.nextFloat()
                 val kind = when {
@@ -475,9 +475,9 @@ class GameEngine(
     private fun updateEnemies(dt: Float) {
         if (enemies.isEmpty()) return
 
-        // Speed scales slightly up as fewer enemies remain
+        // Speed scales gently as fewer enemies remain
         val ratioRemaining = (enemies.size.toFloat() / initialEnemyCount.coerceAtLeast(1)).coerceIn(0.15f, 1f)
-        val dynamicSpeed = levelMeta.enemySpeed * (1f + (1f - ratioRemaining) * 0.45f)
+        val dynamicSpeed = levelMeta.enemySpeed * (1f + (1f - ratioRemaining) * 0.25f)
 
         var hitLeftEdge = false
         var hitRightEdge = false
@@ -490,7 +490,7 @@ class GameEngine(
 
         val dropY = if (hitLeftEdge || hitRightEdge) {
             formationDir = -formationDir
-            0.022f
+            0.011f
         } else {
             0f
         }
@@ -501,8 +501,8 @@ class GameEngine(
             val flash = (e.hitFlash - dt * 5f).coerceAtLeast(0f)
             if (e.isDiving) {
                 val nextTimer = e.diveTimer + dt
-                val nextY = e.y + dt * 0.42f
-                val nextX = (e.diveStartX + sin(nextTimer * 5.2f + e.divePhase) * 0.13f).coerceIn(0.06f, 0.94f)
+                val nextY = e.y + dt * 0.24f
+                val nextX = (e.diveStartX + sin(nextTimer * 4.2f + e.divePhase) * 0.11f).coerceIn(0.06f, 0.94f)
                 if (nextY >= playerY - 0.035f && abs(nextX - playerX) < 0.065f) {
                     damagePlayer()
                     spawnExplosion(nextX, nextY, theme.explosiveColor, 10)
@@ -553,14 +553,14 @@ class GameEngine(
                     divePhase = rng.nextFloat() * (2f * PI.toFloat())
                 )
             }
-            diveLaunchTimer = (2.6f - (levelMeta.number.coerceAtMost(120) / 120f) * 1.1f).coerceIn(1.2f, 2.6f)
+            diveLaunchTimer = (4.2f - (levelMeta.number.coerceAtMost(120) / 120f) * 2.0f).coerceIn(2.0f, 4.2f)
         }
 
         // Enemy shooting
         enemyFireTimer -= dt
         if (enemyFireTimer <= 0f && enemies.isNotEmpty()) {
             val shooter = enemies[rng.nextInt(enemies.size)]
-            val bulletSpeed = if (shooter.kind == EnemyKind.INTERCEPTOR) 0.56f else 0.44f
+            val bulletSpeed = if (shooter.kind == EnemyKind.INTERCEPTOR) 0.34f else 0.27f
             val aimVx = if (shooter.kind == EnemyKind.INTERCEPTOR) {
                 ((playerX - shooter.x) * 0.42f).coerceIn(-0.18f, 0.18f)
             } else {

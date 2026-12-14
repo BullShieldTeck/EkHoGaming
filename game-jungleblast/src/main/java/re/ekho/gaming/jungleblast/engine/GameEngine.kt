@@ -787,6 +787,12 @@ class GameEngine(
         fun masksFor(def: BlockShapeDef): List<Long> =
             masksCache.getOrPut(def.id) { placementMasksForCells(def.cells) }
 
+        fun tripletHasFullSequence(defs: List<BlockShapeDef>): Boolean {
+            val maskList = defs.map { masksFor(it) }
+            if (maskList.none { canFitMask(boardMask, it) }) return false
+            return canPlaceTripletSequentially(boardMask, stoneMask, maskList[0], maskList[1], maskList[2])
+        }
+
         fun tripletHasSequentialPair(defs: List<BlockShapeDef>): Boolean {
             val maskList = defs.map { masksFor(it) }
             for (i in maskList.indices) {
@@ -801,52 +807,110 @@ class GameEngine(
             return false
         }
 
-        // 1) Natural weighted draws: try up to 24 times to preserve organic variety & heavyPiecesBias
-        var chosenDefs: List<BlockShapeDef>? = null
-        repeat(24) {
-            if (chosenDefs != null) return@repeat
-            val candidate = List(3) { pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias) }
-            if (tripletHasSequentialPair(candidate)) {
-                chosenDefs = candidate
-            }
+        fun variedCandidates(defs: List<BlockShapeDef>): List<BlockShapeDef> {
+            val mediumLarge = defs.filter { it.cells.size >= 2 }.shuffled(rnd)
+            val singles = defs.filter { it.cells.size < 2 }.shuffled(rnd)
+            return mediumLarge + singles
         }
 
-        // 2) Targeted 2-piece sequential rescue on tight boards:
-        //    guarantee at least 2 of the 3 pieces can be placed in sequence (after line/column clears).
-        if (chosenDefs == null) {
-            val fittingDefs = BlockShapes.catalog.filter { canFitMask(boardMask, masksFor(it)) }
-            if (fittingDefs.isNotEmpty()) {
-                val variedFirst = fittingDefs.filter { it.cells.size >= 2 }.shuffled(rnd) +
-                    fittingDefs.filter { it.cells.size < 2 }.shuffled(rnd)
-                val otherDefs = BlockShapes.catalog.filter { it !in fittingDefs }
-                val variedSecond = fittingDefs.filter { it.cells.size >= 2 }.shuffled(rnd) +
-                    fittingDefs.filter { it.cells.size < 2 }.shuffled(rnd) +
-                    otherDefs.filter { it.cells.size <= 4 }.shuffled(rnd)
-
-                var rescuedPair: Pair<BlockShapeDef, BlockShapeDef>? = null
-                outer@ for (first in variedFirst) {
-                    val m1 = masksFor(first)
-                    for (second in variedSecond) {
-                        if (canPlacePairSequentially(boardMask, stoneMask, m1, masksFor(second))) {
-                            rescuedPair = first to second
-                            break@outer
+        fun findConstructiveTriplet(fittingDefs: List<BlockShapeDef>): List<BlockShapeDef>? {
+            val firstCandidates = variedCandidates(fittingDefs)
+            for (first in firstCandidates) {
+                val validFirstStates = masksFor(first)
+                    .asSequence()
+                    .filter { (boardMask and it) == 0L }
+                    .map { m1 -> simulatePlaceAndClearWithStones(boardMask, stoneMask, m1) }
+                    .sortedBy { java.lang.Long.bitCount(it.first) }
+                    .take(5)
+                    .toList()
+                for ((b1, s1) in validFirstStates) {
+                    val fitting2 = BlockShapes.catalog.filter { canFitMask(b1, masksFor(it)) }
+                    if (fitting2.isEmpty()) continue
+                    val secondCandidates = variedCandidates(fitting2).take(10)
+                    for (second in secondCandidates) {
+                        val validSecondStates = masksFor(second)
+                            .asSequence()
+                            .filter { (b1 and it) == 0L }
+                            .map { m2 -> simulatePlaceAndClearWithStones(b1, s1, m2).first }
+                            .sortedBy { java.lang.Long.bitCount(it) }
+                            .take(4)
+                            .toList()
+                        for (b2 in validSecondStates) {
+                            val fitting3 = BlockShapes.catalog.filter { canFitMask(b2, masksFor(it)) }
+                            if (fitting3.isNotEmpty()) {
+                                val third = pickWeightedShape(fitting3, currentLevelMeta.heavyPiecesBias)
+                                return listOf(first, second, third).shuffled(rnd)
+                            }
                         }
                     }
                 }
+            }
+            return null
+        }
 
-                chosenDefs = if (rescuedPair != null) {
-                    val third = pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias)
-                    listOf(rescuedPair.first, rescuedPair.second, third).shuffled(rnd)
-                } else {
-                    // 3) Ultimate fallback: board is so full that no 2-piece sequence exists,
-                    //    rescue at least 1 fitting piece if possible.
+        // Calibrated smart deal: 95% all 3 fit sequentially, 97% >=2 fit, 99% >=1 fits
+        val roll = rnd.nextFloat()
+        val targetFitCount = when {
+            roll < 0.95f -> 3
+            roll < 0.97f -> 2
+            roll < 0.99f -> 1
+            else -> 0
+        }
+
+        // 1) Natural weighted draws: try up to 36 times to satisfy targetFitCount organically
+        var chosenDefs: List<BlockShapeDef>? = null
+        if (targetFitCount > 0) {
+            repeat(36) {
+                if (chosenDefs != null) return@repeat
+                val candidate = List(3) { pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias) }
+                val matches = when (targetFitCount) {
+                    3 -> tripletHasFullSequence(candidate)
+                    2 -> tripletHasSequentialPair(candidate)
+                    else -> candidate.any { canFitMask(boardMask, masksFor(it)) }
+                }
+                if (matches) {
+                    chosenDefs = candidate
+                }
+            }
+        }
+
+        // 2) Targeted constructive rescue on tight boards (with graceful fallback 3 -> 2 -> 1)
+        if (chosenDefs == null && targetFitCount > 0) {
+            val fittingDefs = BlockShapes.catalog.filter { canFitMask(boardMask, masksFor(it)) }
+            if (fittingDefs.isNotEmpty()) {
+                if (targetFitCount >= 3) {
+                    chosenDefs = findConstructiveTriplet(fittingDefs)
+                }
+                if (chosenDefs == null && targetFitCount >= 2) {
+                    val variedFirst = variedCandidates(fittingDefs)
+                    val otherDefs = BlockShapes.catalog.filter { it !in fittingDefs }
+                    val variedSecond = variedCandidates(fittingDefs) +
+                        otherDefs.filter { it.cells.size <= 4 }.shuffled(rnd)
+
+                    var rescuedPair: Pair<BlockShapeDef, BlockShapeDef>? = null
+                    outer@ for (first in variedFirst) {
+                        val m1 = masksFor(first)
+                        for (second in variedSecond) {
+                            if (canPlacePairSequentially(boardMask, stoneMask, m1, masksFor(second))) {
+                                rescuedPair = first to second
+                                break@outer
+                            }
+                        }
+                    }
+                    if (rescuedPair != null) {
+                        val third = pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias)
+                        chosenDefs = listOf(rescuedPair.first, rescuedPair.second, third).shuffled(rnd)
+                    }
+                }
+                if (chosenDefs == null) {
+                    // Ultimate fallback: rescue at least 1 fitting piece
                     val challengingFits = if (isEndlessMode && endlessWave >= 6) {
                         fittingDefs.filter { it.cells.size >= 3 }.ifEmpty { fittingDefs }
                     } else {
                         fittingDefs
                     }
                     val rescued = challengingFits[rnd.nextInt(challengingFits.size)]
-                    listOf(
+                    chosenDefs = listOf(
                         rescued,
                         pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias),
                         pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias)
@@ -862,6 +926,16 @@ class GameEngine(
                 colorIndex = rnd.nextInt(5)
             )
         }
+    }
+
+    fun hasFullTripletSequenceForCurrentTray(): Boolean {
+        val activePieces = tray.filterNotNull().filter { !it.placed }
+        if (activePieces.size < 3) return hasSequentialPairForCurrentTray()
+        val boardMask = currentBoardMask()
+        val stoneMask = currentStoneMask()
+        val maskList = activePieces.map { placementMasksForCells(it.cells) }
+        if (maskList.none { canFitMask(boardMask, it) }) return false
+        return canPlaceTripletSequentially(boardMask, stoneMask, maskList[0], maskList[1], maskList[2])
     }
 
     fun hasSequentialPairForCurrentTray(): Boolean {
@@ -936,7 +1010,11 @@ class GameEngine(
         return false
     }
 
-    private fun simulatePlaceAndClear(boardMask: Long, stoneMask: Long, pieceMask: Long): Long {
+    private fun simulatePlaceAndClearWithStones(
+        boardMask: Long,
+        stoneMask: Long,
+        pieceMask: Long
+    ): Pair<Long, Long> {
         val placed = boardMask or pieceMask
         var clearMask = 0L
         for (r in 0 until BOARD_SIZE) {
@@ -951,10 +1029,12 @@ class GameEngine(
                 clearMask = clearMask or colMask
             }
         }
-        if (clearMask == 0L) return placed
-        // Armored 2-hit stones crack into vine blocks on a line clear, so those cells stay occupied
+        if (clearMask == 0L) return placed to stoneMask
+        // Armored 2-hit stones crack into vine blocks on the first line clear, losing stone armor
         val survivingStones = clearMask and stoneMask
-        return (placed and clearMask.inv()) or survivingStones
+        val nextBoard = (placed and clearMask.inv()) or survivingStones
+        val nextStone = stoneMask and clearMask.inv()
+        return nextBoard to nextStone
     }
 
     private fun canPlacePairSequentially(
@@ -965,8 +1045,37 @@ class GameEngine(
     ): Boolean {
         for (m1 in firstMasks) {
             if ((boardMask and m1) != 0L) continue
-            val afterFirst = simulatePlaceAndClear(boardMask, stoneMask, m1)
+            val (afterFirst, _) = simulatePlaceAndClearWithStones(boardMask, stoneMask, m1)
             if (canFitMask(afterFirst, secondMasks)) return true
+        }
+        return false
+    }
+
+    private fun canPlaceTripletSequentially(
+        boardMask: Long,
+        stoneMask: Long,
+        m0: List<Long>,
+        m1: List<Long>,
+        m2: List<Long>
+    ): Boolean {
+        val perms = arrayOf(
+            Triple(m0, m1, m2),
+            Triple(m0, m2, m1),
+            Triple(m1, m0, m2),
+            Triple(m1, m2, m0),
+            Triple(m2, m0, m1),
+            Triple(m2, m1, m0)
+        )
+        for ((a, b, c) in perms) {
+            for (ma in a) {
+                if ((boardMask and ma) != 0L) continue
+                val (b1, s1) = simulatePlaceAndClearWithStones(boardMask, stoneMask, ma)
+                for (mb in b) {
+                    if ((b1 and mb) != 0L) continue
+                    val (b2, _) = simulatePlaceAndClearWithStones(b1, s1, mb)
+                    if (canFitMask(b2, c)) return true
+                }
+            }
         }
         return false
     }

@@ -128,7 +128,8 @@ fun ViperFluxGameHost(
                 onNextMusic = bridge.onNextMusic,
                 onSetMusicVolume = bridge.onSetMusicVolume,
                 onSetSoundVolume = bridge.onSetSoundVolume,
-                onPreviewSfxVolume = bridge.onPreviewSfxVolume
+                onPreviewSfxVolume = bridge.onPreviewSfxVolume,
+                onSetSensitivity = { v -> controller.setTouchSensitivity(v) }
             )
 
             ViperFluxScreen.THEMES -> ThemesScreen(

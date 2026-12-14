@@ -59,7 +59,7 @@ private val TutorialSlides = listOf(
     TutorialSlide(
         icon = Icons.Rounded.TouchApp,
         title = "Viser, Rebondir & Tirer",
-        body = "Défendez l'Archipel des Lumières avec votre canon de cristal :\n• Glissez votre doigt pour viser avec la ligne de trajectoire et rebondir sur les parois.\n• Relâchez pour tirer votre orbe et associer 3+ orbes de même couleur.\n• Touchez le canon ou le bouton Échanger pour alterner entre l'orbe actif et le suivant."
+        body = "Défendez l'Archipel des Lumières avec votre canon de cristal :\n• Glissez votre doigt pour viser avec la ligne de trajectoire et rebondir sur les parois.\n• Ramenez le doigt vers le canon avant de relâcher pour annuler le tir et échanger de boule.\n• Relâchez vers le haut pour tirer et associer 3+ orbes de même couleur."
     ),
     TutorialSlide(
         icon = Icons.Rounded.Star,

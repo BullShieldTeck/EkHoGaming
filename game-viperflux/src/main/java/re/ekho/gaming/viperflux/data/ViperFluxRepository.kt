@@ -35,7 +35,7 @@ data class ViperFluxProgress(
     val maxSnakeLength: Int = 3,
     val bestCombo: Int = 0,
     val selectedThemeId: String = GameThemes.SolarTempest.id,
-    val touchSensitivity: Float = 1.0f,
+    val touchSensitivity: Float = 1.2f,
     val soundPackOverride: SoundTimbre? = null,
     val gamesPlayed: Int = 0,
     val bossesDefeated: Int = 0,
@@ -122,7 +122,7 @@ class ViperFluxRepository(private val context: Context) {
             maxSnakeLength = (prefs[Keys.MAX_SNAKE_LENGTH] ?: 3).coerceAtLeast(3),
             bestCombo = prefs[Keys.BEST_COMBO] ?: 0,
             selectedThemeId = prefs[Keys.SELECTED_THEME] ?: GameThemes.SolarTempest.id,
-            touchSensitivity = (prefs[Keys.TOUCH_SENSITIVITY] ?: 1.0f).coerceIn(0.6f, 1.8f),
+            touchSensitivity = (prefs[Keys.TOUCH_SENSITIVITY] ?: 1.2f).coerceIn(0.5f, 2.0f),
             soundPackOverride = packOverride,
             gamesPlayed = prefs[Keys.GAMES_PLAYED] ?: 0,
             bossesDefeated = prefs[Keys.BOSSES_DEFEATED] ?: 0,
@@ -312,7 +312,7 @@ class ViperFluxRepository(private val context: Context) {
 
     suspend fun resetProgressKeepSettings() {
         context.viperFluxGameDataStore.edit { prefs ->
-            val keepTouch = prefs[Keys.TOUCH_SENSITIVITY] ?: 1.0f
+            val keepTouch = prefs[Keys.TOUCH_SENSITIVITY] ?: 1.2f
             val keepPack = prefs[Keys.SOUND_PACK_OVERRIDE]
             val keepTutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false
             prefs.clear()
@@ -373,7 +373,7 @@ class ViperFluxRepository(private val context: Context) {
             prefs[Keys.BEST_COMBO] = obj.optInt("bestCombo", 0).coerceAtLeast(0)
             prefs[Keys.SELECTED_THEME] = obj.optString("selectedThemeId", GameThemes.SolarTempest.id)
                 .ifBlank { GameThemes.SolarTempest.id }
-            prefs[Keys.TOUCH_SENSITIVITY] = obj.optDouble("touchSensitivity", 1.0).toFloat().coerceIn(0.6f, 1.8f)
+            prefs[Keys.TOUCH_SENSITIVITY] = obj.optDouble("touchSensitivity", 1.2).toFloat().coerceIn(0.5f, 2.0f)
             if (packOverride != null) {
                 prefs[Keys.SOUND_PACK_OVERRIDE] = packOverride.name
             }

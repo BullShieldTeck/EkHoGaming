@@ -350,5 +350,29 @@ class JungleBlastGameUnitTest {
                 }
             }
         }
+
+        // 3) Calibrated 3-piece solver on a moderately crowded 8x8 board (40/64 occupied, 24 connected free cells):
+        //    at least 95% target => over 50 shuffles, overwhelming majority must fit all 3 pieces sequentially.
+        val mediumGrid = IntArray(BOARD_SIZE * BOARD_SIZE) { 0 }
+        for (r in 0 until BOARD_SIZE) {
+            for (c in 0 until BOARD_SIZE) {
+                if (r < 4 && c < 6 || (r >= 4 && c >= 4 && r < 6)) {
+                    mediumGrid[r * BOARD_SIZE + c] = CellKind.BLOCK.ordinal * 10 + 2
+                }
+            }
+        }
+        val medJson = """{"schema":1,"endlessWave":2,"score":900,"shuffleCharges":3,"bombCharges":0,"grid":[${mediumGrid.joinToString(",")}],"tray":[{"shapeId":"dot_1x1","colorIndex":0,"rotationSteps":0,"placed":false},{"shapeId":"dot_1x1","colorIndex":1,"rotationSteps":0,"placed":false},{"shapeId":"dot_1x1","colorIndex":2,"rotationSteps":0,"placed":false}]}"""
+        val medEngine = GameEngine()
+        var fullTripletHits = 0
+        repeat(50) { idx ->
+            if (idx % 3 == 0) {
+                assertTrue(medEngine.restoreEndlessRunJson(medJson, bestEndlessScore = 900))
+            }
+            assertTrue(medEngine.useShuffle())
+            if (medEngine.hasFullTripletSequenceForCurrentTray()) {
+                fullTripletHits++
+            }
+        }
+        assertTrue("Expected >= 42/50 full 3-piece sequential deals on crowded board, got $fullTripletHits/50", fullTripletHits >= 42)
     }
 }

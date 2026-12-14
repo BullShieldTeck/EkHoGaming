@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import re.ekho.gaming.core.ui.components.GlobalLeaderboardBanner
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -260,46 +261,12 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val goldTint = if (theme.isLight) Color(0xFFD97706) else theme.highlightGold
-            Surface(
-                onClick = onOpenLeaderboard,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .testTag("home_leaderboard_button"),
-                shape = RoundedCornerShape(16.dp),
-                color = theme.surfaceCard,
-                border = BorderStroke(1.dp, goldTint.copy(alpha = 0.55f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = null,
-                            tint = goldTint,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Classement en ligne",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = theme.textPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Text(
-                        text = "Campagne & Infini",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = theme.textSecondary
-                    )
-                }
-            }
+            GlobalLeaderboardBanner(
+                theme = theme,
+                sharedAudio = sharedAudio,
+                onOpenLeaderboard = onOpenLeaderboard,
+                modifier = Modifier.testTag("home_leaderboard_button")
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
             Spacer(modifier = Modifier.weight(1f, fill = true))

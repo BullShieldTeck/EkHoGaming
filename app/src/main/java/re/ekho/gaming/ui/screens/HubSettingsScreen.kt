@@ -125,6 +125,7 @@ fun HubSettingsScreen(
     onDeleteMusicPack: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleScreenShake: () -> Unit,
+    onSetKeepScreenOn: (Boolean) -> Unit = {},
     onSetUnlockAllThemes: (Boolean) -> Unit,
     onSetStreakReminderEnabled: (Boolean) -> Unit,
     onSetStreakReminderTime: (Int, Int) -> Unit,
@@ -717,14 +718,25 @@ fun HubSettingsScreen(
                     }
                 }
 
-                // Unlock All Built-In Themes Toggle
+                // Keep Screen On + Unlock All Built-In Themes Toggles
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
                     color = theme.surfaceCard,
                     border = BorderStroke(1.dp, theme.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        HubSettingToggleRow(
+                            title = "Garder l'écran allumé",
+                            subtitle = "Empêche la mise en veille dans le Hub et tous les jeux",
+                            checked = hubState.keepScreenOn,
+                            accent = theme.accentPrimary,
+                            theme = theme,
+                            onCheckedChange = onSetKeepScreenOn
+                        )
                         HubSettingToggleRow(
                             title = "Débloquer tous les thèmes (Libre)",
                             subtitle = "Accès immédiat aux ${GameThemes.all.size} thèmes intégrés dans tous vos jeux",

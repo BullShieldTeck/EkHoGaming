@@ -235,13 +235,13 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Sensibilité du glissement : ${String.format(Locale.FRANCE, "%.1fx", progress.touchSensitivity)}",
+                        text = "Sensibilité du glissement : ${(progress.touchSensitivity * 100).toInt()}%",
                         style = MaterialTheme.typography.labelMedium,
                         color = theme.textSecondary
                     )
                     Slider(
-                        value = ((progress.touchSensitivity - 0.6f) / 1.2f).coerceIn(0f, 1f),
-                        onValueChange = { norm -> onSetSensitivity(0.6f + norm * 1.2f) },
+                        value = ((progress.touchSensitivity - 0.5f) / 1.5f).coerceIn(0f, 1f),
+                        onValueChange = { norm -> onSetSensitivity(0.5f + norm * 1.5f) },
                         colors = SliderDefaults.colors(thumbColor = theme.accentPrimary, activeTrackColor = theme.accentPrimary)
                     )
                 }

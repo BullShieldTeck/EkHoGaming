@@ -510,7 +510,7 @@ class ViperFluxSessionController(
     }
 
     fun setTouchSensitivity(value: Float) {
-        scope.launch { repository.setTouchSensitivity(value.coerceIn(0.6f, 1.8f)) }
+        scope.launch { repository.setTouchSensitivity(value.coerceIn(0.5f, 2.0f)) }
     }
 
     fun resetProgress() {

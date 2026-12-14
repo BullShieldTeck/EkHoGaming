@@ -37,6 +37,7 @@ data class HubState(
     val musicVolume: Float = 0.4f,
     val hapticsEnabled: Boolean = true,
     val screenShakeEnabled: Boolean = true,
+    val keepScreenOn: Boolean = true,
     val soundPackOverride: SoundTimbre? = null,
     val unlockAllThemes: Boolean = false,
     val currentStreakDays: Int = 1,
@@ -58,6 +59,8 @@ data class HubState(
         musicVolume = musicVolume,
         hapticsEnabled = hapticsEnabled,
         screenShakeEnabled = screenShakeEnabled,
+        keepScreenOn = keepScreenOn,
+        leaderboardEnabled = leaderboardEnabled,
         soundPackOverride = soundPackOverride,
         unlockAllThemes = unlockAllThemes,
         currentStreakDays = currentStreakDays,
@@ -78,6 +81,7 @@ class HubRepository(private val context: Context) {
         val MUSIC_VOLUME = floatPreferencesKey("music_volume")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val SCREEN_SHAKE_ENABLED = booleanPreferencesKey("screen_shake_enabled")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SOUND_PACK_OVERRIDE = stringPreferencesKey("sound_pack_override")
         val UNLOCK_ALL_THEMES = booleanPreferencesKey("unlock_all_themes")
         val CURRENT_STREAK_DAYS = intPreferencesKey("current_streak_days")
@@ -119,6 +123,7 @@ class HubRepository(private val context: Context) {
             musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.4f).coerceIn(0f, 1f),
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             screenShakeEnabled = prefs[Keys.SCREEN_SHAKE_ENABLED] ?: true,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
             soundPackOverride = packOverride,
             unlockAllThemes = prefs[Keys.UNLOCK_ALL_THEMES] ?: false,
             currentStreakDays = (prefs[Keys.CURRENT_STREAK_DAYS] ?: 1).coerceAtLeast(1),
@@ -211,6 +216,10 @@ class HubRepository(private val context: Context) {
 
     suspend fun setScreenShakeEnabled(enabled: Boolean) {
         context.hubDataStore.edit { prefs -> prefs[Keys.SCREEN_SHAKE_ENABLED] = enabled }
+    }
+
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        context.hubDataStore.edit { prefs -> prefs[Keys.KEEP_SCREEN_ON] = enabled }
     }
 
     suspend fun setSoundPackOverride(timbre: SoundTimbre?) {
@@ -319,6 +328,7 @@ class HubRepository(private val context: Context) {
             put("musicVolume", s.musicVolume.toDouble())
             put("hapticsEnabled", s.hapticsEnabled)
             put("screenShakeEnabled", s.screenShakeEnabled)
+            put("keepScreenOn", s.keepScreenOn)
             put("soundPackOverride", s.soundPackOverride?.name ?: "")
             put("unlockAllThemes", s.unlockAllThemes)
             put("currentStreakDays", s.currentStreakDays)
@@ -392,6 +402,7 @@ class HubRepository(private val context: Context) {
             prefs[Keys.MUSIC_VOLUME] = obj.optDouble("musicVolume", 0.4).toFloat().coerceIn(0f, 1f)
             prefs[Keys.HAPTICS_ENABLED] = obj.optBoolean("hapticsEnabled", true)
             prefs[Keys.SCREEN_SHAKE_ENABLED] = obj.optBoolean("screenShakeEnabled", true)
+            prefs[Keys.KEEP_SCREEN_ON] = obj.optBoolean("keepScreenOn", true)
             if (packOverride != null) {
                 prefs[Keys.SOUND_PACK_OVERRIDE] = packOverride.name
             }

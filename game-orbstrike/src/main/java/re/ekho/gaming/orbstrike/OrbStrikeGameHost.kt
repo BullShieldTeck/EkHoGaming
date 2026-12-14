@@ -108,6 +108,7 @@ fun OrbStrikeGameHost(
                 snapshot = snapshot,
                 theme = activeTheme,
                 sharedAudio = sharedAudio,
+                aimSensitivity = progress.aimSensitivity,
                 backgroundBitmap = bgBitmap,
                 onStepVisuals = { dt -> controller.stepVisuals(dt) },
                 computeAimTrajectory = { angleRad -> controller.computeAimTrajectory(angleRad) },
@@ -132,7 +133,8 @@ fun OrbStrikeGameHost(
                 onNextMusic = bridge.onNextMusic,
                 onSetMusicVolume = bridge.onSetMusicVolume,
                 onSetSoundVolume = bridge.onSetSoundVolume,
-                onPreviewSfxVolume = { bridge.soundEngine.playOrbPop(combo = 2) }
+                onPreviewSfxVolume = { bridge.soundEngine.playOrbPop(combo = 2) },
+                onSetAimSensitivity = { v -> controller.setAimSensitivity(v) }
             )
 
             OrbStrikeScreen.THEMES -> ThemesScreen(
@@ -189,6 +191,7 @@ fun OrbStrikeGameHost(
                 onToggleHaptics = bridge.onToggleHaptics,
                 onToggleScreenShake = bridge.onToggleScreenShake,
                 onSetUnlockAllThemes = bridge.onSetUnlockAllThemes,
+                onSetAimSensitivity = { v -> controller.setAimSensitivity(v) },
                 onSetSoundPackOverride = { controller.setSoundPackOverride(it) },
                 onPreviewSound = { controller.previewTimbre(it) },
                 onDownloadMusicPack = bridge.onDownloadMusicPack,

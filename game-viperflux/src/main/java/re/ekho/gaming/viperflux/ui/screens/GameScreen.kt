@@ -9,7 +9,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,7 +120,8 @@ fun GameScreen(
     onNextMusic: () -> Unit = {},
     onSetMusicVolume: (Float) -> Unit = {},
     onSetSoundVolume: (Float) -> Unit = {},
-    onPreviewSfxVolume: () -> Unit = {}
+    onPreviewSfxVolume: () -> Unit = {},
+    onSetSensitivity: (Float) -> Unit = {}
 ) {
     var showBonusGuide by remember { mutableStateOf(false) }
     var showQuitConfirm by remember { mutableStateOf(false) }
@@ -166,40 +168,32 @@ fun GameScreen(
     )
 
     val currentOnSteer by rememberUpdatedState(onSteer)
+    val currentSensitivity by rememberUpdatedState(progress.touchSensitivity)
     val fullScreenSwipeModifier = if (snapshot.status == GameStatus.PLAYING) {
-        Modifier.pointerInput(progress.touchSensitivity) {
-            val thresholdPx = (16.dp.toPx() / progress.touchSensitivity).coerceIn(10.dp.toPx(), 36.dp.toPx())
-            var dragAccumX = 0f
-            var dragAccumY = 0f
-            detectDragGestures(
-                onDragStart = {
-                    dragAccumX = 0f
-                    dragAccumY = 0f
-                },
-                onDragEnd = {
-                    dragAccumX = 0f
-                    dragAccumY = 0f
-                },
-                onDragCancel = {
-                    dragAccumX = 0f
-                    dragAccumY = 0f
-                },
-                onDrag = { change, dragAmount ->
-                    change.consume()
-                    dragAccumX += dragAmount.x
-                    dragAccumY += dragAmount.y
-                    if (abs(dragAccumX) >= thresholdPx || abs(dragAccumY) >= thresholdPx) {
-                        val dir = if (abs(dragAccumX) > abs(dragAccumY)) {
-                            if (dragAccumX > 0f) Direction.RIGHT else Direction.LEFT
+        Modifier.pointerInput(snapshot.status) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var anchor = down.position
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                    if (change == null || !change.pressed) break
+                    val dx = change.position.x - anchor.x
+                    val dy = change.position.y - anchor.y
+                    val thresholdPx = (11.dp.toPx() / currentSensitivity.coerceIn(0.5f, 2.0f))
+                        .coerceIn(4.dp.toPx(), 24.dp.toPx())
+                    if (abs(dx) >= thresholdPx || abs(dy) >= thresholdPx) {
+                        val dir = if (abs(dx) > abs(dy)) {
+                            if (dx > 0f) Direction.RIGHT else Direction.LEFT
                         } else {
-                            if (dragAccumY > 0f) Direction.DOWN else Direction.UP
+                            if (dy > 0f) Direction.DOWN else Direction.UP
                         }
                         currentOnSteer(dir)
-                        dragAccumX = 0f
-                        dragAccumY = 0f
+                        change.consume()
+                        anchor = change.position
                     }
                 }
-            )
+            }
         }
     } else {
         Modifier
@@ -519,6 +513,13 @@ fun GameScreen(
 
                         VolumeSliderRow("Musique ${(sharedAudio.musicVolume * 100).toInt()}%", sharedAudio.musicVolume, theme.accentSecondary, theme, onSetMusicVolume)
                         VolumeSliderRow("Bruitages ${(sharedAudio.soundVolume * 100).toInt()}%", sharedAudio.soundVolume, theme.accentPrimary, theme, onSetSoundVolume, onPreviewSfxVolume)
+                        VolumeSliderRow(
+                            label = "Sensibilité glissement ${(progress.touchSensitivity * 100).toInt()}%",
+                            value = ((progress.touchSensitivity - 0.5f) / 1.5f).coerceIn(0f, 1f),
+                            accent = theme.highlightGold,
+                            theme = theme,
+                            onValueChange = { norm -> onSetSensitivity(0.5f + norm * 1.5f) }
+                        )
                     }
                 },
                 confirmButton = {

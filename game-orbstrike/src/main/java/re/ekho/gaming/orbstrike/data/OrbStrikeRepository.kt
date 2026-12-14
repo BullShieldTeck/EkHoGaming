@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -35,6 +36,7 @@ data class OrbStrikeProgress(
     val totalSpecialsUsed: Int = 0,
     val maxComboEver: Int = 0,
     val selectedThemeId: String = GameThemes.AuroraBorealis.id,
+    val aimSensitivity: Float = 1.0f,
     val soundPackOverride: SoundTimbre? = null,
     val gamesPlayed: Int = 0,
     val bossesDefeated: Int = 0,
@@ -95,6 +97,7 @@ class OrbStrikeRepository(private val context: Context) {
         val TOTAL_SPECIALS_USED = intPreferencesKey("total_specials_used")
         val MAX_COMBO_EVER = intPreferencesKey("max_combo_ever")
         val SELECTED_THEME = stringPreferencesKey("selected_theme")
+        val AIM_SENSITIVITY = floatPreferencesKey("aim_sensitivity")
         val SOUND_PACK_OVERRIDE = stringPreferencesKey("sound_pack_override")
         val GAMES_PLAYED = intPreferencesKey("games_played")
         val BOSSES_DEFEATED = intPreferencesKey("bosses_defeated")
@@ -119,6 +122,7 @@ class OrbStrikeRepository(private val context: Context) {
             totalSpecialsUsed = prefs[Keys.TOTAL_SPECIALS_USED] ?: 0,
             maxComboEver = prefs[Keys.MAX_COMBO_EVER] ?: 0,
             selectedThemeId = prefs[Keys.SELECTED_THEME] ?: GameThemes.AuroraBorealis.id,
+            aimSensitivity = (prefs[Keys.AIM_SENSITIVITY] ?: 1.0f).coerceIn(0.5f, 2.0f),
             soundPackOverride = packOverride,
             gamesPlayed = prefs[Keys.GAMES_PLAYED] ?: 0,
             bossesDefeated = prefs[Keys.BOSSES_DEFEATED] ?: 0,
@@ -252,6 +256,12 @@ class OrbStrikeRepository(private val context: Context) {
         context.orbStrikeGameDataStore.edit { prefs -> prefs[Keys.SELECTED_THEME] = themeId }
     }
 
+    suspend fun setAimSensitivity(value: Float) {
+        context.orbStrikeGameDataStore.edit { prefs ->
+            prefs[Keys.AIM_SENSITIVITY] = value.coerceIn(0.5f, 2.0f)
+        }
+    }
+
     suspend fun setSoundPackOverride(timbre: SoundTimbre?) {
         context.orbStrikeGameDataStore.edit { prefs ->
             if (timbre == null) prefs.remove(Keys.SOUND_PACK_OVERRIDE)
@@ -290,11 +300,13 @@ class OrbStrikeRepository(private val context: Context) {
     suspend fun resetProgressKeepSettings() {
         context.orbStrikeGameDataStore.edit { prefs ->
             val keepPack = prefs[Keys.SOUND_PACK_OVERRIDE]
+            val keepAimSensitivity = prefs[Keys.AIM_SENSITIVITY] ?: 1.0f
             val keepTutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false
             prefs.clear()
             if (keepPack != null) {
                 prefs[Keys.SOUND_PACK_OVERRIDE] = keepPack
             }
+            prefs[Keys.AIM_SENSITIVITY] = keepAimSensitivity
             prefs[Keys.TUTORIAL_SEEN] = keepTutorialSeen
         }
     }
@@ -317,6 +329,7 @@ class OrbStrikeRepository(private val context: Context) {
             put("totalSpecialsUsed", p.totalSpecialsUsed)
             put("maxComboEver", p.maxComboEver)
             put("selectedThemeId", p.selectedThemeId)
+            put("aimSensitivity", p.aimSensitivity.toDouble())
             put("soundPackOverride", p.soundPackOverride?.name ?: "")
             put("gamesPlayed", p.gamesPlayed)
             put("bossesDefeated", p.bossesDefeated)
@@ -349,6 +362,7 @@ class OrbStrikeRepository(private val context: Context) {
             prefs[Keys.MAX_COMBO_EVER] = obj.optInt("maxComboEver", 0).coerceAtLeast(0)
             prefs[Keys.SELECTED_THEME] = obj.optString("selectedThemeId", GameThemes.AuroraBorealis.id)
                 .ifBlank { GameThemes.AuroraBorealis.id }
+            prefs[Keys.AIM_SENSITIVITY] = obj.optDouble("aimSensitivity", 1.0).toFloat().coerceIn(0.5f, 2.0f)
             if (pack != null) prefs[Keys.SOUND_PACK_OVERRIDE] = pack.name
             prefs[Keys.GAMES_PLAYED] = obj.optInt("gamesPlayed", 0).coerceAtLeast(0)
             prefs[Keys.BOSSES_DEFEATED] = obj.optInt("bossesDefeated", 0).coerceAtLeast(0)

@@ -94,13 +94,42 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = HubState()
     )
 
-    val sharedAudioState: StateFlow<HubSharedAudioState> = hubState
-        .map { it.toSharedAudioState() }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = HubSharedAudioState()
+    private data class GlobalRankSnapshot(
+        val campaignRank: Int? = null,
+        val campaignTotal: Int = 0,
+        val endlessRank: Int? = null,
+        val endlessTotal: Int = 0
+    )
+
+    private fun loadCachedGlobalRankSnapshot(): GlobalRankSnapshot {
+        val camp = LeaderboardLocalCache.load(appContext, LeaderboardClient.GLOBAL_GAME_ID, LeaderboardMode.CAMPAIGN)
+        val end = LeaderboardLocalCache.load(appContext, LeaderboardClient.GLOBAL_GAME_ID, LeaderboardMode.ENDLESS)
+        return GlobalRankSnapshot(
+            campaignRank = camp?.myEntry?.rank,
+            campaignTotal = camp?.totalPlayers ?: 0,
+            endlessRank = end?.myEntry?.rank,
+            endlessTotal = end?.totalPlayers ?: 0
         )
+    }
+
+    private val _globalRankSummary = MutableStateFlow(loadCachedGlobalRankSnapshot())
+
+    val sharedAudioState: StateFlow<HubSharedAudioState> = combine(
+        hubState,
+        _globalRankSummary
+    ) { state, ranks ->
+        val showRanks = state.leaderboardEnabled
+        state.toSharedAudioState().copy(
+            campaignRank = if (showRanks) ranks.campaignRank else null,
+            campaignTotalPlayers = if (showRanks) ranks.campaignTotal else 0,
+            endlessRank = if (showRanks) ranks.endlessRank else null,
+            endlessTotalPlayers = if (showRanks) ranks.endlessTotal else 0
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = HubSharedAudioState()
+    )
 
     val customThemes: StateFlow<List<CustomThemeSpec>> = customThemeStore.themes
 
@@ -307,12 +336,21 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            val initialHub = hubRepository.hubStateFlow.first()
+            if (isConnectedAccount(initialHub)) {
+                refreshGlobalRanksQuietly(initialHub)
+            }
+        }
+        viewModelScope.launch {
             combine(hubState, gameStats) { hub, stats -> hub to stats }
                 .collect { (hub, stats) ->
                     if (isApplyingCloudRestore || !isConnectedAccount(hub)) {
                         return@collect
                     }
-                    syncAllGamesIfChanged(hub, stats)
+                    val updatedAny = syncAllGamesIfChanged(hub, stats)
+                    if (updatedAny) {
+                        refreshGlobalRanksQuietly(hub)
+                    }
                 }
         }
         viewModelScope.launch {
@@ -613,6 +651,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { hubRepository.setUnlockAllThemes(enabled) }
     }
 
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { hubRepository.setKeepScreenOn(enabled) }
+    }
+
     fun setStreakReminderEnabled(enabled: Boolean) {
         viewModelScope.launch { hubRepository.setStreakReminderEnabled(enabled) }
     }
@@ -813,10 +855,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     lastCloudSaveHash = null
                     leaderboardCache.clear()
                     LeaderboardLocalCache.clearAll(appContext)
+                    _globalRankSummary.value = GlobalRankSnapshot()
                     val updatedHub = hubRepository.hubStateFlow.first()
                     val freshStats = readFreshStats(updatedHub.bestStreakDays)
                     syncAllGamesIfChanged(updatedHub, freshStats, force = true)
                     syncCloudSaveIfChanged(updatedHub, force = true)
+                    refreshGlobalRanksQuietly(updatedHub)
                     _isSavingPseudo.value = false
                     _statusBanner.value = "Compte « ${result.pseudo} » créé ! Classement & sauvegarde Cloud activés."
                     onSuccess()
@@ -905,6 +949,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     lastSyncedScores.clear()
                     leaderboardCache.clear()
                     LeaderboardLocalCache.clearAll(appContext)
+                    _globalRankSummary.value = GlobalRankSnapshot()
                     _showAccountOnboardingDialog.value = false
 
                     val updatedHub = hubRepository.hubStateFlow.first()
@@ -931,6 +976,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     if (mergeSummary == null || mergeSummary.mergedLocalProgress) {
                         syncCloudSaveIfChanged(updatedHub, force = true)
                     }
+                    refreshGlobalRanksQuietly(updatedHub)
 
                     _isSavingPseudo.value = false
                     _statusBanner.value = when {
@@ -1021,10 +1067,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     lastCloudSaveHash = null
                     leaderboardCache.clear()
                     LeaderboardLocalCache.clearAll(appContext)
+                    _globalRankSummary.value = GlobalRankSnapshot()
                     val updatedHub = hubRepository.hubStateFlow.first()
                     val freshStats = readFreshStats(updatedHub.bestStreakDays)
                     syncAllGamesIfChanged(updatedHub, freshStats, force = true)
                     syncCloudSaveIfChanged(updatedHub, force = true)
+                    refreshGlobalRanksQuietly(updatedHub)
                     _isSavingPseudo.value = false
                     _statusBanner.value = "Pseudo modifié en « ${result.pseudo} » !"
                     onSuccess()
@@ -1210,6 +1258,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             lastCloudSaveHash = null
             leaderboardCache.clear()
             LeaderboardLocalCache.clearAll(appContext)
+            _globalRankSummary.value = GlobalRankSnapshot()
             onDone()
             loadCurrentLeaderboard(forceRefresh = true)
         }
@@ -1253,6 +1302,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     is LeaderboardLoadState.Loaded -> {
                         leaderboardCache[cacheKey] = result.data
                         LeaderboardLocalCache.save(appContext, result.data)
+                        updateGlobalRankFromData(result.data)
                         _leaderboardLoadState.value = result
                         _leaderboardRefreshNotice.value = null
                     }
@@ -1284,12 +1334,51 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun updateGlobalRankFromData(data: LeaderboardBoardData) {
+        if (data.gameId != LeaderboardClient.GLOBAL_GAME_ID) return
+        val cur = _globalRankSummary.value
+        _globalRankSummary.value = when (data.mode) {
+            LeaderboardMode.CAMPAIGN -> cur.copy(
+                campaignRank = data.myEntry?.rank,
+                campaignTotal = data.totalPlayers
+            )
+            LeaderboardMode.ENDLESS -> cur.copy(
+                endlessRank = data.myEntry?.rank,
+                endlessTotal = data.totalPlayers
+            )
+        }
+    }
+
+    private fun refreshGlobalRanksQuietly(hub: HubState) {
+        if (!isConnectedAccount(hub)) return
+        viewModelScope.launch {
+            for (mode in listOf(LeaderboardMode.CAMPAIGN, LeaderboardMode.ENDLESS)) {
+                val res = LeaderboardClient.fetchLeaderboard(
+                    context = appContext,
+                    baseUrl = BuildConfig.LEADERBOARD_URL,
+                    gameId = LeaderboardClient.GLOBAL_GAME_ID,
+                    mode = mode,
+                    playerId = hub.playerId,
+                    limit = 50,
+                    userAgent = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
+                )
+                if (res is LeaderboardLoadState.Loaded) {
+                    val key = LeaderboardClient.GLOBAL_GAME_ID to mode
+                    leaderboardCache[key] = res.data
+                    LeaderboardLocalCache.save(appContext, res.data)
+                    updateGlobalRankFromData(res.data)
+                }
+            }
+        }
+    }
+
     private suspend fun syncAllGamesIfChanged(
         hub: HubState,
         statsMap: Map<String, GameSummaryStats>,
         force: Boolean = false
-    ) {
-        if (BuildConfig.LEADERBOARD_URL.isBlank() || BuildConfig.LEADERBOARD_SECRET.isBlank()) return
+    ): Boolean {
+        if (BuildConfig.LEADERBOARD_URL.isBlank() || BuildConfig.LEADERBOARD_SECRET.isBlank()) return false
+        var anySynced = false
         val ua = "EkHoGaming-Android/${BuildConfig.VERSION_NAME}"
         for (game in GameRegistry.allGames) {
             val s = statsMap[game.id] ?: continue
@@ -1315,6 +1404,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     if (res.isSuccess) {
                         lastSyncedScores[key] = sig
+                        anySynced = true
                     }
                 }
             }
@@ -1340,10 +1430,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     if (res.isSuccess) {
                         lastSyncedScores[key] = sig
+                        anySynced = true
                     }
                 }
             }
         }
+        return anySynced
     }
 
     private fun isConnectedAccount(hub: HubState): Boolean =

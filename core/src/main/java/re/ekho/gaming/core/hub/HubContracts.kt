@@ -51,7 +51,13 @@ data class HubSharedAudioState(
     val soundPackOverride: SoundTimbre? = null,
     val unlockAllThemes: Boolean = false,
     val currentStreakDays: Int = 1,
-    val bestStreakDays: Int = 1
+    val bestStreakDays: Int = 1,
+    val keepScreenOn: Boolean = true,
+    val leaderboardEnabled: Boolean = false,
+    val campaignRank: Int? = null,
+    val campaignTotalPlayers: Int = 0,
+    val endlessRank: Int? = null,
+    val endlessTotalPlayers: Int = 0
 )
 
 class HubGameBridge(

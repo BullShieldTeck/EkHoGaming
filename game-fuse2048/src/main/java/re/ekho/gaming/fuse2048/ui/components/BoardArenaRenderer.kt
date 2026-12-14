@@ -33,32 +33,28 @@ enum class TargetToolMode {
     SWAP
 }
 
-fun fuseTileColor(value: Int, theme: GameTheme): Color {
-    val palette = theme.brickPalette
-    val p0 = palette.getOrElse(0) { theme.accentPrimary }
-    val p1 = palette.getOrElse(1) { theme.accentSecondary }
-    val p2 = palette.getOrElse(2) { theme.accentTertiary }
-    val p3 = palette.getOrElse(3) { theme.highlightGold }
-    val p4 = palette.getOrElse(4) { theme.explosiveColor }
-    return when (value) {
-        2 -> if (theme.isLight) Color(0xFFE2E8F0) else Color(0xFF33262A)
-        4 -> if (theme.isLight) Color(0xFFCBD5E1) else Color(0xFF4B322C)
-        8 -> lerp(p0, Color(0xFFFF7A00), 0.35f)
-        16 -> lerp(p1, Color(0xFFFF5400), 0.35f)
-        32 -> lerp(p4, Color(0xFFFF3B30), 0.3f)
-        64 -> lerp(p4, theme.accentTertiary, 0.25f)
-        128 -> lerp(p3, Color(0xFFFFB703), 0.4f)
-        256 -> lerp(p3, Color(0xFFFFCA3A), 0.5f)
-        512 -> lerp(p2, Color(0xFF8B5CF6), 0.35f)
-        1024 -> lerp(p0, Color(0xFF06B6D4), 0.35f)
-        2048 -> theme.highlightGold
-        else -> lerp(theme.accentPrimary, theme.accentSecondary, 0.5f)
-    }
+fun fuseTileColor(value: Int, theme: GameTheme): Color = when (value) {
+    2 -> if (theme.isLight) Color(0xFFE2E8F0) else Color(0xFF334155)          // Slate doux
+    4 -> if (theme.isLight) Color(0xFFBAE6FD) else Color(0xFF0369A1)          // Bleu ciel
+    8 -> Color(0xFFF59E0B)                                                    // Ambre doré
+    16 -> Color(0xFFEA580C)                                                   // Orange vif
+    32 -> Color(0xFFEF4444)                                                   // Rouge corail
+    64 -> Color(0xFFEC4899)                                                   // Rose magenta
+    128 -> Color(0xFFA855F7)                                                  // Violet royal
+    256 -> Color(0xFF6366F1)                                                  // Indigo électrique
+    512 -> Color(0xFF06B6D4)                                                  // Cyan lagon
+    1024 -> Color(0xFF10B981)                                                 // Émeraude vive
+    2048 -> Color(0xFFFACC15)                                                 // Or impérial
+    4096 -> Color(0xFF84CC16)                                                 // Lime néon
+    8192 -> Color(0xFF14B8A6)                                                 // Turquoise profond
+    16384 -> Color(0xFFF43F5E)                                                // Rubis éclatant
+    else -> lerp(theme.accentPrimary, theme.highlightGold, 0.45f)              // 32768+ Prismatique
 }
 
 fun fuseTileTextColor(value: Int, theme: GameTheme): Color = when {
-    value <= 4 && theme.isLight -> Color(0xFF0F172A)
-    value == 128 || value == 256 || value == 2048 -> Color(0xFF140A05)
+    value == 2 && theme.isLight -> Color(0xFF0F172A)
+    value == 4 && theme.isLight -> Color(0xFF0C4A6E)
+    value == 2048 || value == 4096 -> Color(0xFF140A05)
     else -> Color.White
 }
 

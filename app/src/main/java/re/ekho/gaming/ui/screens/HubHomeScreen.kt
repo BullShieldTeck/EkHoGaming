@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -153,11 +154,13 @@ fun HubHomeScreen(
     onOpenAbout: () -> Unit,
     onCheckUpdates: () -> Unit,
     onReorderGames: (List<String>) -> Unit = {},
-    onReorderHapticTick: () -> Unit = {}
+    onReorderHapticTick: () -> Unit = {},
+    gamesListState: LazyListState = rememberLazyListState(),
+    selectedGenre: String? = null,
+    onSelectGenre: (String?) -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var showFilterMenu by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
 
@@ -190,7 +193,6 @@ fun HubHomeScreen(
         }
     }
     val canReorder = selectedGenre == null && visibleGames.size > 1
-    val gamesListState = rememberLazyListState()
     val canScrollForward by remember { derivedStateOf { gamesListState.canScrollForward } }
     val canScrollBackward by remember { derivedStateOf { gamesListState.canScrollBackward } }
     val showScrollbar = canScrollForward || canScrollBackward
@@ -512,7 +514,7 @@ fun HubHomeScreen(
                     if (selectedGenre != null) {
                         val chipAccent = readableAccentForTheme(theme.accentSecondary, theme.isLight)
                         Surface(
-                            onClick = { selectedGenre = null },
+                            onClick = { onSelectGenre(null) },
                             shape = RoundedCornerShape(50),
                             color = chipAccent.copy(alpha = if (theme.isLight) 0.14f else 0.18f),
                             border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.65f))
@@ -612,7 +614,7 @@ fun HubHomeScreen(
                                     }
                                 } else null,
                                 onClick = {
-                                    selectedGenre = null
+                                    onSelectGenre(null)
                                     showFilterMenu = false
                                 }
                             )
@@ -638,7 +640,7 @@ fun HubHomeScreen(
                                         }
                                     } else null,
                                     onClick = {
-                                        selectedGenre = if (isSelected) null else genre
+                                        onSelectGenre(if (isSelected) null else genre)
                                         showFilterMenu = false
                                     }
                                 )
@@ -702,7 +704,7 @@ fun HubHomeScreen(
                                     Spacer(modifier = Modifier.height(12.dp))
                                     OutlinedButton(
                                         onClick = {
-                                            if (selectedGenre != null) selectedGenre = null else onOpenData()
+                                            if (selectedGenre != null) onSelectGenre(null) else onOpenData()
                                         },
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(1.dp, theme.accentPrimary.copy(alpha = 0.7f))
@@ -790,7 +792,7 @@ fun HubHomeScreen(
                                 dragHandleModifier = handleModifier,
                                 onPlay = { onPlayGame(game.id) },
                                 onCategoryClick = {
-                                    selectedGenre = if (selectedGenre == game.category) null else game.category
+                                    onSelectGenre(if (selectedGenre == game.category) null else game.category)
                                 }
                             )
                         }

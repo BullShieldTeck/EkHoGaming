@@ -90,6 +90,7 @@ fun SettingsScreen(
     onToggleHaptics: () -> Unit,
     onToggleScreenShake: () -> Unit,
     onSetUnlockAllThemes: (Boolean) -> Unit,
+    onSetAimSensitivity: (Float) -> Unit = {},
     onSetSoundPackOverride: (SoundTimbre?) -> Unit,
     onPreviewSound: (SoundTimbre) -> Unit,
     onOpenTutorial: () -> Unit = {},
@@ -223,13 +224,24 @@ fun SettingsScreen(
 
                 // Haptics, Screen Shake & Sandbox
                 SettingsCard(theme) {
-                    Text("Sensations & Thèmes", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
+                    Text("Sensations, Visée & Thèmes", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
                     SwitchRow("Vibrations haptiques", sharedAudio.hapticsEnabled, theme, onToggleHaptics)
                     SwitchRow("Secousses d'écran", sharedAudio.screenShakeEnabled, theme, onToggleScreenShake)
                     SwitchRow("Débloquer tous les thèmes (Sandbox)", sharedAudio.unlockAllThemes, theme) {
                         onSetUnlockAllThemes(!sharedAudio.unlockAllThemes)
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Sensibilité de visée : ${(progress.aimSensitivity * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.textSecondary
+                    )
+                    Slider(
+                        value = ((progress.aimSensitivity - 0.5f) / 1.5f).coerceIn(0f, 1f),
+                        onValueChange = { norm -> onSetAimSensitivity(0.5f + norm * 1.5f) },
+                        colors = SliderDefaults.colors(thumbColor = theme.accentPrimary, activeTrackColor = theme.accentPrimary)
+                    )
                 }
 
                 // Sound Timbre override

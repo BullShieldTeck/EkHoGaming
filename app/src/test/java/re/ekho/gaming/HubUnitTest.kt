@@ -89,6 +89,8 @@ class HubUnitTest {
         assertEquals(HubRepository.THEME_AUTO, state.selectedThemeId)
         assertEquals(0.4f, state.musicVolume, 0.001f)
         assertEquals(0.85f, state.soundVolume, 0.001f)
+        assertTrue(state.keepScreenOn)
+        assertTrue(state.toSharedAudioState().keepScreenOn)
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_ASTRASTACK))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PRISMBREAK))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PACNOVA))
@@ -234,6 +236,9 @@ class HubUnitTest {
             )
         )
 
+        hubRepository.setKeepScreenOn(false)
+        assertFalse(hubRepository.hubStateFlow.first().keepScreenOn)
+
         val backupJson = HubBackupManager.exportFullBackupJson(
             hubRepository = hubRepository,
             astraRepository = astraRepository,
@@ -296,6 +301,7 @@ class HubUnitTest {
 
         val restoredHub = hubRepository.hubStateFlow.first()
         assertEquals(0.62f, restoredHub.musicVolume, 0.001f)
+        assertFalse(restoredHub.keepScreenOn)
         assertEquals(
             setOf(
                 GameRegistry.GAME_ASTRASTACK,
