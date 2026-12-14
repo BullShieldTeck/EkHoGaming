@@ -40,7 +40,8 @@ data class JungleBlastProgress(
     val bossesDefeated: Int = 0,
     val customThemesCreated: Int = 0,
     val tutorialSeen: Boolean = false,
-    val savedEndlessRunJson: String = ""
+    val savedEndlessRunJson: String = "",
+    val pieceRotationEnabled: Boolean = false
 ) {
     val totalStars: Int
         get() = levelStars.values.sum()
@@ -101,6 +102,7 @@ class JungleBlastRepository(private val context: Context) {
         val CUSTOM_THEMES_CREATED = intPreferencesKey("custom_themes_created")
         val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
         val ENDLESS_RUN_JSON = stringPreferencesKey("endless_run_json")
+        val PIECE_ROTATION_ENABLED = booleanPreferencesKey("piece_rotation_enabled")
     }
 
     val progressFlow: Flow<JungleBlastProgress> = context.jungleBlastGameDataStore.data.map { prefs ->
@@ -124,7 +126,8 @@ class JungleBlastRepository(private val context: Context) {
             bossesDefeated = prefs[Keys.BOSSES_DEFEATED] ?: 0,
             customThemesCreated = prefs[Keys.CUSTOM_THEMES_CREATED] ?: 0,
             tutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false,
-            savedEndlessRunJson = prefs[Keys.ENDLESS_RUN_JSON] ?: ""
+            savedEndlessRunJson = prefs[Keys.ENDLESS_RUN_JSON] ?: "",
+            pieceRotationEnabled = prefs[Keys.PIECE_ROTATION_ENABLED] ?: false
         )
     }
 
@@ -259,6 +262,12 @@ class JungleBlastRepository(private val context: Context) {
         }
     }
 
+    suspend fun setPieceRotationEnabled(enabled: Boolean) {
+        context.jungleBlastGameDataStore.edit { prefs ->
+            prefs[Keys.PIECE_ROTATION_ENABLED] = enabled
+        }
+    }
+
     suspend fun markCustomThemeCreated() {
         context.jungleBlastGameDataStore.edit { prefs ->
             prefs[Keys.CUSTOM_THEMES_CREATED] = (prefs[Keys.CUSTOM_THEMES_CREATED] ?: 0) + 1
@@ -291,11 +300,13 @@ class JungleBlastRepository(private val context: Context) {
         context.jungleBlastGameDataStore.edit { prefs ->
             val keepPack = prefs[Keys.SOUND_PACK_OVERRIDE]
             val keepTutorialSeen = prefs[Keys.TUTORIAL_SEEN] ?: false
+            val keepPieceRotation = prefs[Keys.PIECE_ROTATION_ENABLED] ?: false
             prefs.clear()
             if (keepPack != null) {
                 prefs[Keys.SOUND_PACK_OVERRIDE] = keepPack
             }
             prefs[Keys.TUTORIAL_SEEN] = keepTutorialSeen
+            prefs[Keys.PIECE_ROTATION_ENABLED] = keepPieceRotation
         }
     }
 
@@ -323,6 +334,7 @@ class JungleBlastRepository(private val context: Context) {
             put("customThemesCreated", p.customThemesCreated)
             put("tutorialSeen", p.tutorialSeen)
             put("endlessRunJson", p.savedEndlessRunJson)
+            put("pieceRotationEnabled", p.pieceRotationEnabled)
         }
     }
 
@@ -355,6 +367,7 @@ class JungleBlastRepository(private val context: Context) {
             prefs[Keys.CUSTOM_THEMES_CREATED] = obj.optInt("customThemesCreated", 0).coerceAtLeast(0)
             prefs[Keys.TUTORIAL_SEEN] = obj.optBoolean("tutorialSeen", false)
             if (endlessRunJson.isNotBlank()) prefs[Keys.ENDLESS_RUN_JSON] = endlessRunJson
+            prefs[Keys.PIECE_ROTATION_ENABLED] = obj.optBoolean("pieceRotationEnabled", false)
         }
     }
 

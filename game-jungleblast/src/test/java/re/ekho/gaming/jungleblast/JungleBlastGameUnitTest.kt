@@ -142,9 +142,16 @@ class JungleBlastGameUnitTest {
         repo.eraseAllSavedData()
 
         val engine = GameEngine()
+        assertFalse(engine.isPieceRotationEnabled())
         engine.startEndlessRun(bestEndlessScore = 0)
+        assertFalse(engine.snapshot().pieceRotationEnabled)
         val rotatableSlot = engine.snapshot().tray.indexOfFirst { it.isRotatable && it.width != it.height }
         if (rotatableSlot >= 0) {
+            // Rotation must be blocked by default
+            assertFalse(engine.rotateTrayPiece(rotatableSlot))
+            // Once enabled in settings, rotation works 90° clockwise
+            engine.setPieceRotationEnabled(true)
+            assertTrue(engine.snapshot().pieceRotationEnabled)
             val before = engine.snapshot().tray[rotatableSlot]
             assertTrue(engine.rotateTrayPiece(rotatableSlot))
             val after = engine.snapshot().tray[rotatableSlot]
@@ -152,8 +159,6 @@ class JungleBlastGameUnitTest {
             assertEquals(before.width, after.height)
             assertEquals(before.height, after.width)
 
-            val json = engine.exportEndlessRunJson()
-            // Ensure exportable even right after rotation by placing one small block or testing non-empty restore when score/blocks > 0
             for (r in 0 until BOARD_SIZE) {
                 if (engine.canPlacePiece(rotatableSlot, 0, r)) {
                     engine.placePiece(rotatableSlot, 0, r)
@@ -161,6 +166,7 @@ class JungleBlastGameUnitTest {
                 }
             }
         } else {
+            engine.setPieceRotationEnabled(true)
             // Place slot 0 so exportEndlessRunJson is non-null
             for (r in 0 until BOARD_SIZE) {
                 if (engine.canPlacePiece(0, 0, r)) {
@@ -169,6 +175,12 @@ class JungleBlastGameUnitTest {
                 }
             }
         }
+        // Repository persists pieceRotationEnabled (false by default)
+        assertFalse(repo.progressFlow.first().pieceRotationEnabled)
+        repo.setPieceRotationEnabled(true)
+        assertTrue(repo.progressFlow.first().pieceRotationEnabled)
+        repo.setPieceRotationEnabled(false)
+        assertFalse(repo.progressFlow.first().pieceRotationEnabled)
         val nextRot = engine.snapshot().tray.indexOfFirst { !it.placed && it.isRotatable }
         var expectedSteps = 0
         if (nextRot >= 0) {
@@ -286,6 +298,57 @@ class JungleBlastGameUnitTest {
             assertEquals(EndlessWaveArchetype.EMERALD_HUNT, wave2Snap.levelMeta.waveArchetype)
             val gemCount = wave2Snap.grid.flatten().count { it.kind == CellKind.GEM_BLOCK }
             assertTrue(gemCount >= wave2Snap.levelMeta.targetGems)
+        }
+    }
+
+    @Test
+    fun smartTrayGuaranteesTwoSequentialPlacementsOnTightBoardAndRespectsRotationSetting() {
+        // Build a tight 8x8 board where only two separate gaps are open:
+        // a 1x3 vertical gap at (0,0)-(0,2) and a 1x2 horizontal gap at (6,6)-(7,6)
+        // (no line is completed by filling only 1 of them, and 59/64 cells are occupied).
+        fun buildTightJson(trayIds: List<String>, shuffles: Int = 20): String {
+            val grid = IntArray(BOARD_SIZE * BOARD_SIZE) { CellKind.BLOCK.ordinal * 10 + 1 }
+            // Open vertical 1x3 slot at col 0, rows 0..2
+            grid[0 * BOARD_SIZE + 0] = 0
+            grid[1 * BOARD_SIZE + 0] = 0
+            grid[2 * BOARD_SIZE + 0] = 0
+            // Open horizontal 1x2 slot at row 6, cols 6..7
+            grid[6 * BOARD_SIZE + 6] = 0
+            grid[6 * BOARD_SIZE + 7] = 0
+            val gridJson = grid.joinToString(",")
+            val trayJson = trayIds.mapIndexed { idx, id ->
+                """{"shapeId":"$id","colorIndex":$idx,"rotationSteps":0,"placed":false}"""
+            }.joinToString(",")
+            return """{"schema":1,"endlessWave":3,"score":1500,"shuffleCharges":$shuffles,"bombCharges":0,"grid":[$gridJson],"tray":[$trayJson]}"""
+        }
+
+        // 1) Rotation disabled by default: horizontal h_1x3 cannot fit in vertical 1x3 gap or horizontal 1x2 gap
+        val rotCheckEngine = GameEngine()
+        assertTrue(rotCheckEngine.restoreEndlessRunJson(buildTightJson(listOf("h_1x3", "h_1x3", "h_1x3"), shuffles = 0), bestEndlessScore = 1500))
+        assertFalse(rotCheckEngine.isPieceRotationEnabled())
+        assertFalse(rotCheckEngine.hasAnyValidTrayPlacement())
+        assertFalse(rotCheckEngine.snapshot().needsRotationToFit)
+
+        // Enabling rotation allows h_1x3 to rotate into the vertical 1x3 gap
+        rotCheckEngine.setPieceRotationEnabled(true)
+        assertTrue(rotCheckEngine.hasAnyValidTrayPlacement())
+        assertTrue(rotCheckEngine.snapshot().needsRotationToFit)
+
+        // 2) Smart tray dealing: 21 repeated shuffles on this tight board MUST always deal
+        //    at least 2 pieces that can be placed sequentially (both with rotation OFF and ON)
+        for (rotationEnabled in listOf(false, true)) {
+            val dealEngine = GameEngine()
+            dealEngine.setPieceRotationEnabled(rotationEnabled)
+            repeat(7) {
+                assertTrue(dealEngine.restoreEndlessRunJson(buildTightJson(listOf("dot_1x1", "dot_1x1", "dot_1x1"), shuffles = 3), bestEndlessScore = 1500))
+                repeat(3) {
+                    assertTrue(dealEngine.useShuffle())
+                    assertTrue(
+                        "Expected >= 2 sequentially placeable pieces on tight board (rotation=$rotationEnabled)",
+                        dealEngine.hasSequentialPairForCurrentTray()
+                    )
+                }
+            }
         }
     }
 }

@@ -149,6 +149,7 @@ data class GameRenderSnapshot(
     val bombCharges: Int = 1,
     val hasAnyValidPlacement: Boolean = true,
     val needsRotationToFit: Boolean = false,
+    val pieceRotationEnabled: Boolean = false,
     val isEndlessMode: Boolean = false,
     val endlessWave: Int = 1,
     val endlessWaveLines: Int = 0,

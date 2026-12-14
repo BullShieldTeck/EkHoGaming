@@ -162,7 +162,7 @@ fun AboutScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Guide des Blocs, Gemmes & Jokers", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
-                        GuideRow(Icons.Rounded.RotateRight, "Rotation libre 90°", "Touchez une pièce du plateau pour l'orienter à votre guise avant de la poser.", theme.accentPrimary, theme)
+                        GuideRow(Icons.Rounded.RotateRight, "Rotation 90° (option)", "Désactivée par défaut : activable dans les Réglages pour pivoter les pièces d'un tap.", theme.accentPrimary, theme)
                         GuideRow(Icons.Rounded.GridView, "Combos & Tableau Parfait", "Complétez plusieurs lignes/colonnes à la fois ou videz la grille (+1 200 pts).", theme.accentSecondary, theme)
                         GuideRow(Icons.Rounded.AutoAwesome, "Gemmes, Reliques & Pierres", "Alignez une gemme pour la récolter. Les Pierres Moussues se brisent en 2 coups (ou 1 Bombe).", theme.positiveAccent, theme)
                         GuideRow(Icons.Rounded.Shuffle, "Joker Mélanger", "Renouvelle instantanément les 3 pièces disponibles en main.", theme.accentSecondary, theme)

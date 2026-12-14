@@ -58,8 +58,8 @@ private data class TutorialSlide(
 private val TutorialSlides = listOf(
     TutorialSlide(
         icon = Icons.Rounded.RotateRight,
-        title = "Glisser & Pivoter sur la grille 8×8",
-        body = "Imbriquez vos 3 pièces de la canopée sans gravité :\n• Touchez une pièce en bas pour la pivoter de 90° à votre guise.\n• Glissez-la pour compléter des lignes ou colonnes complètes.\n• Vider toute la grille offre +1 200 pts et 1 Tableau Parfait !"
+        title = "Glisser & Imbriquer sur la grille 8×8",
+        body = "Imbriquez vos 3 pièces de la canopée sans gravité :\n• Glissez vos pièces sur la grille pour compléter des lignes ou colonnes complètes.\n• La rotation 90° est désactivée par défaut (activable dans les Réglages).\n• Vider toute la grille offre +1 200 pts et 1 Tableau Parfait !"
     ),
     TutorialSlide(
         icon = Icons.Rounded.Star,

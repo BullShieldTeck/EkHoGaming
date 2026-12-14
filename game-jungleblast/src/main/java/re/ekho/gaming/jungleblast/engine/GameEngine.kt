@@ -80,6 +80,7 @@ class GameEngine(
 
     private var pieceUidSeq = 1
     private var shakeIntensity = 0f
+    private var pieceRotationEnabled = false
 
     private data class MutableParticle(
         var x: Float,
@@ -118,6 +119,12 @@ class GameEngine(
     fun updateTheme(newTheme: GameTheme) {
         theme = newTheme
     }
+
+    fun setPieceRotationEnabled(enabled: Boolean) {
+        pieceRotationEnabled = enabled
+    }
+
+    fun isPieceRotationEnabled(): Boolean = pieceRotationEnabled
 
     fun startCampaignLevel(levelNumber: Int, bestLevelScore: Int = 0) {
         isEndlessMode = false
@@ -323,16 +330,20 @@ class GameEngine(
     }
 
     fun hasAnyValidTrayPlacement(): Boolean =
-        tray.any { piece ->
-            piece != null && !piece.placed &&
-                BlockShapes.allDistinctRotations(piece.cells).any { rotated -> canShapeFitAnywhere(rotated) }
+        if (pieceRotationEnabled) {
+            tray.any { piece ->
+                piece != null && !piece.placed &&
+                    BlockShapes.allDistinctRotations(piece.cells).any { rotated -> canShapeFitAnywhere(rotated) }
+            }
+        } else {
+            hasAnyUnrotatedTrayPlacement()
         }
 
     fun hasAnyUnrotatedTrayPlacement(): Boolean =
         tray.any { it != null && !it.placed && canShapeFitAnywhere(it.cells) }
 
     fun rotateTrayPiece(slotIndex: Int): Boolean {
-        if (status != GameStatus.PLAYING) return false
+        if (!pieceRotationEnabled || status != GameStatus.PLAYING) return false
         val piece = tray.getOrNull(slotIndex) ?: return false
         if (piece.placed || !piece.isRotatable) return false
         val rotatedCells = BlockShapes.rotateCellsClockwise(piece.cells)
@@ -770,31 +781,199 @@ class GameEngine(
             BlockShapes.catalog
         }
 
+        val boardMask = currentBoardMask()
+        val stoneMask = currentStoneMask()
+        val masksCache = HashMap<String, List<Long>>()
+        fun masksFor(def: BlockShapeDef): List<Long> =
+            masksCache.getOrPut(def.id) { placementMasksForCells(def.cells) }
+
+        fun tripletHasSequentialPair(defs: List<BlockShapeDef>): Boolean {
+            val maskList = defs.map { masksFor(it) }
+            for (i in maskList.indices) {
+                if (!canFitMask(boardMask, maskList[i])) continue
+                for (j in maskList.indices) {
+                    if (i == j) continue
+                    if (canPlacePairSequentially(boardMask, stoneMask, maskList[i], maskList[j])) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        // 1) Natural weighted draws: try up to 24 times to preserve organic variety & heavyPiecesBias
+        var chosenDefs: List<BlockShapeDef>? = null
+        repeat(24) {
+            if (chosenDefs != null) return@repeat
+            val candidate = List(3) { pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias) }
+            if (tripletHasSequentialPair(candidate)) {
+                chosenDefs = candidate
+            }
+        }
+
+        // 2) Targeted 2-piece sequential rescue on tight boards:
+        //    guarantee at least 2 of the 3 pieces can be placed in sequence (after line/column clears).
+        if (chosenDefs == null) {
+            val fittingDefs = BlockShapes.catalog.filter { canFitMask(boardMask, masksFor(it)) }
+            if (fittingDefs.isNotEmpty()) {
+                val variedFirst = fittingDefs.filter { it.cells.size >= 2 }.shuffled(rnd) +
+                    fittingDefs.filter { it.cells.size < 2 }.shuffled(rnd)
+                val otherDefs = BlockShapes.catalog.filter { it !in fittingDefs }
+                val variedSecond = fittingDefs.filter { it.cells.size >= 2 }.shuffled(rnd) +
+                    fittingDefs.filter { it.cells.size < 2 }.shuffled(rnd) +
+                    otherDefs.filter { it.cells.size <= 4 }.shuffled(rnd)
+
+                var rescuedPair: Pair<BlockShapeDef, BlockShapeDef>? = null
+                outer@ for (first in variedFirst) {
+                    val m1 = masksFor(first)
+                    for (second in variedSecond) {
+                        if (canPlacePairSequentially(boardMask, stoneMask, m1, masksFor(second))) {
+                            rescuedPair = first to second
+                            break@outer
+                        }
+                    }
+                }
+
+                chosenDefs = if (rescuedPair != null) {
+                    val third = pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias)
+                    listOf(rescuedPair.first, rescuedPair.second, third).shuffled(rnd)
+                } else {
+                    // 3) Ultimate fallback: board is so full that no 2-piece sequence exists,
+                    //    rescue at least 1 fitting piece if possible.
+                    val challengingFits = if (isEndlessMode && endlessWave >= 6) {
+                        fittingDefs.filter { it.cells.size >= 3 }.ifEmpty { fittingDefs }
+                    } else {
+                        fittingDefs
+                    }
+                    val rescued = challengingFits[rnd.nextInt(challengingFits.size)]
+                    listOf(
+                        rescued,
+                        pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias),
+                        pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias)
+                    ).shuffled(rnd)
+                }
+            }
+        }
+
+        val finalDefs = chosenDefs ?: List(3) { pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias) }
         for (i in 0..2) {
-            val shape = pickWeightedShape(pool, currentLevelMeta.heavyPiecesBias)
             tray[i] = buildTrayPiece(
-                shape = shape,
+                shape = finalDefs[i],
                 colorIndex = rnd.nextInt(5)
             )
         }
+    }
 
-        // Smart fairness guarantee: if none of the 3 dealt pieces can fit yet another shape in the catalog can,
-        // swap slot 0 with a shape that is guaranteed to fit on the current board.
-        if (!hasAnyValidTrayPlacement()) {
-            val fittingShapes = BlockShapes.catalog.filter { canShapeFitAnywhere(it.cells) }
-            if (fittingShapes.isNotEmpty()) {
-                val challengingFits = if (isEndlessMode && endlessWave >= 6) {
-                    fittingShapes.filter { it.cells.size >= 3 }.ifEmpty { fittingShapes }
-                } else {
-                    fittingShapes
+    fun hasSequentialPairForCurrentTray(): Boolean {
+        val activePieces = tray.filterNotNull().filter { !it.placed }
+        if (activePieces.size < 2) return false
+        val boardMask = currentBoardMask()
+        val stoneMask = currentStoneMask()
+        val maskList = activePieces.map { placementMasksForCells(it.cells) }
+        for (i in maskList.indices) {
+            if (!canFitMask(boardMask, maskList[i])) continue
+            for (j in maskList.indices) {
+                if (i == j) continue
+                if (canPlacePairSequentially(boardMask, stoneMask, maskList[i], maskList[j])) {
+                    return true
                 }
-                val rescued = challengingFits[rnd.nextInt(challengingFits.size)]
-                tray[0] = buildTrayPiece(
-                    shape = rescued,
-                    colorIndex = rnd.nextInt(5)
-                )
             }
         }
+        return false
+    }
+
+    private fun currentBoardMask(): Long {
+        var mask = 0L
+        for (r in 0 until BOARD_SIZE) {
+            for (c in 0 until BOARD_SIZE) {
+                if (grid[r][c].isFilled) {
+                    mask = mask or (1L shl (r * BOARD_SIZE + c))
+                }
+            }
+        }
+        return mask
+    }
+
+    private fun currentStoneMask(): Long {
+        var mask = 0L
+        for (r in 0 until BOARD_SIZE) {
+            for (c in 0 until BOARD_SIZE) {
+                if (grid[r][c].kind == CellKind.STONE_BLOCK) {
+                    mask = mask or (1L shl (r * BOARD_SIZE + c))
+                }
+            }
+        }
+        return mask
+    }
+
+    private fun placementMasksForCells(cells: List<Pair<Int, Int>>): List<Long> {
+        val orientations = if (pieceRotationEnabled) {
+            BlockShapes.allDistinctRotations(cells)
+        } else {
+            listOf(cells)
+        }
+        val result = ArrayList<Long>(orientations.size * 36)
+        for (orient in orientations) {
+            val width = (orient.maxOfOrNull { it.first } ?: 0) + 1
+            val height = (orient.maxOfOrNull { it.second } ?: 0) + 1
+            for (r in 0..(BOARD_SIZE - height)) {
+                for (c in 0..(BOARD_SIZE - width)) {
+                    var mask = 0L
+                    for ((dc, dr) in orient) {
+                        mask = mask or (1L shl ((r + dr) * BOARD_SIZE + (c + dc)))
+                    }
+                    result.add(mask)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun canFitMask(boardMask: Long, placementMasks: List<Long>): Boolean {
+        for (m in placementMasks) {
+            if ((boardMask and m) == 0L) return true
+        }
+        return false
+    }
+
+    private fun simulatePlaceAndClear(boardMask: Long, stoneMask: Long, pieceMask: Long): Long {
+        val placed = boardMask or pieceMask
+        var clearMask = 0L
+        for (r in 0 until BOARD_SIZE) {
+            val rowMask = ROW_MASKS[r]
+            if ((placed and rowMask) == rowMask) {
+                clearMask = clearMask or rowMask
+            }
+        }
+        for (c in 0 until BOARD_SIZE) {
+            val colMask = COL_MASKS[c]
+            if ((placed and colMask) == colMask) {
+                clearMask = clearMask or colMask
+            }
+        }
+        if (clearMask == 0L) return placed
+        // Armored 2-hit stones crack into vine blocks on a line clear, so those cells stay occupied
+        val survivingStones = clearMask and stoneMask
+        return (placed and clearMask.inv()) or survivingStones
+    }
+
+    private fun canPlacePairSequentially(
+        boardMask: Long,
+        stoneMask: Long,
+        firstMasks: List<Long>,
+        secondMasks: List<Long>
+    ): Boolean {
+        for (m1 in firstMasks) {
+            if ((boardMask and m1) != 0L) continue
+            val afterFirst = simulatePlaceAndClear(boardMask, stoneMask, m1)
+            if (canFitMask(afterFirst, secondMasks)) return true
+        }
+        return false
+    }
+
+    companion object {
+        private val ROW_MASKS = LongArray(BOARD_SIZE) { r -> 0xFFL shl (r * BOARD_SIZE) }
+        private val COL_MASKS = LongArray(BOARD_SIZE) { c -> 0x0101010101010101L shl c }
     }
 
     private fun buildTrayPiece(
@@ -1023,7 +1202,7 @@ class GameEngine(
 
     fun snapshot(): GameRenderSnapshot {
         val anyValid = hasAnyValidTrayPlacement()
-        val needsRot = anyValid && !hasAnyUnrotatedTrayPlacement()
+        val needsRot = pieceRotationEnabled && anyValid && !hasAnyUnrotatedTrayPlacement()
         return GameRenderSnapshot(
             boardSize = BOARD_SIZE,
             grid = List(BOARD_SIZE) { r -> List(BOARD_SIZE) { c -> grid[r][c] } },
@@ -1042,6 +1221,7 @@ class GameEngine(
             bombCharges = bombCharges,
             hasAnyValidPlacement = anyValid,
             needsRotationToFit = needsRot,
+            pieceRotationEnabled = pieceRotationEnabled,
             isEndlessMode = isEndlessMode,
             endlessWave = endlessWave,
             endlessWaveLines = endlessWaveLines,

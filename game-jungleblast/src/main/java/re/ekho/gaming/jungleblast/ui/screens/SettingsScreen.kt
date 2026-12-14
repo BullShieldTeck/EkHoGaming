@@ -90,6 +90,7 @@ fun SettingsScreen(
     onToggleHaptics: () -> Unit,
     onToggleScreenShake: () -> Unit,
     onSetUnlockAllThemes: (Boolean) -> Unit,
+    onSetPieceRotationEnabled: (Boolean) -> Unit = {},
     onSetSoundPackOverride: (SoundTimbre?) -> Unit,
     onPreviewSound: (SoundTimbre) -> Unit,
     onOpenTutorial: () -> Unit = {},
@@ -231,6 +232,20 @@ fun SettingsScreen(
                     SwitchRow("Débloquer tous les thèmes (Sandbox)", sharedAudio.unlockAllThemes, theme) {
                         onSetUnlockAllThemes(!sharedAudio.unlockAllThemes)
                     }
+                }
+
+                // JungleBlast Gameplay
+                SettingsCard(theme) {
+                    Text("Gameplay JungleBlast", style = MaterialTheme.typography.titleMedium, color = theme.textPrimary, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SwitchRow("Rotation des pièces (90°)", progress.pieceRotationEnabled, theme) {
+                        onSetPieceRotationEnabled(!progress.pieceRotationEnabled)
+                    }
+                    Text(
+                        text = "Désactivé par défaut (mode classique). Activez cette option pour pivoter les pièces du plateau en les touchant.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = theme.textSecondary
+                    )
                 }
 
                 // Sound Timbre override

@@ -604,7 +604,7 @@ fun GameScreen(
                                 .onGloballyPositioned { coords ->
                                     slotOriginsInWindow[slotIndex] = coords.positionInWindow()
                                 }
-                                .pointerInput(piece.uid, piece.placed, piece.rotationSteps, snapshot.status, bombTargetMode) {
+                                .pointerInput(piece.uid, piece.placed, piece.rotationSteps, snapshot.status, snapshot.pieceRotationEnabled, bombTargetMode) {
                                     if (piece.placed || snapshot.status != GameStatus.PLAYING || bombTargetMode) return@pointerInput
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -618,7 +618,9 @@ fun GameScreen(
                                             val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                                             if (change == null || !change.pressed) {
                                                 if (!hasDragged) {
-                                                    onRotatePiece(slotIndex)
+                                                    if (snapshot.pieceRotationEnabled) {
+                                                        onRotatePiece(slotIndex)
+                                                    }
                                                 } else {
                                                     val anchor = resolveAnchorForPointer(slotIndex, piece, currentWindow)
                                                     if (anchor != null && canPlacePiece(slotIndex, anchor.first, anchor.second)) {
@@ -651,7 +653,7 @@ fun GameScreen(
                                     boxSize = 76.dp,
                                     alpha = if (snapshot.status == GameStatus.PLAYING) 1f else 0.45f
                                 )
-                                if (piece.isRotatable) {
+                                if (snapshot.pieceRotationEnabled && piece.isRotatable) {
                                     Icon(
                                         imageVector = Icons.Rounded.RotateRight,
                                         contentDescription = "Pivoter",
@@ -671,7 +673,11 @@ fun GameScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Touchez une pièce pour pivoter • Glissez sur la grille",
+                text = if (snapshot.pieceRotationEnabled) {
+                    "Touchez une pièce pour pivoter • Glissez sur la grille"
+                } else {
+                    "Glissez une pièce sur la grille"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = theme.textSecondary.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
@@ -839,7 +845,7 @@ fun GameScreen(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        QuickGuideLine(Icons.Rounded.RotateRight, "Rotation 90°", "Touchez une pièce du plateau pour la faire pivoter.", theme.accentPrimary, theme)
+                        QuickGuideLine(Icons.Rounded.RotateRight, "Rotation 90° (option)", "Désactivée par défaut : activable dans les Réglages pour pivoter les pièces d'un tap.", theme.accentPrimary, theme)
                         QuickGuideLine(Icons.Rounded.GridView, "Combos & Parfait", "Complétez lignes + colonnes d'un coup ou videz toute la grille (+1 200 pts).", theme.accentSecondary, theme)
                         QuickGuideLine(Icons.Rounded.AutoAwesome, "Gemmes, Reliques & Pierres", "Alignez une gemme pour l'extraire ; les Pierres Moussues demandent 2 coups (ou 1 Bombe).", theme.positiveAccent, theme)
                         QuickGuideLine(Icons.Rounded.LocalFireDepartment, "Bombe Coco & Mélanger", "Utilisez vos jokers en cas de plateau serré ou contre les Boss.", theme.highlightGold, theme)

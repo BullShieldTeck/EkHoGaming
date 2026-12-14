@@ -190,6 +190,7 @@ fun JungleBlastGameHost(
                 onToggleHaptics = bridge.onToggleHaptics,
                 onToggleScreenShake = bridge.onToggleScreenShake,
                 onSetUnlockAllThemes = bridge.onSetUnlockAllThemes,
+                onSetPieceRotationEnabled = { controller.setPieceRotationEnabled(it) },
                 onSetSoundPackOverride = { controller.setSoundPackOverride(it) },
                 onPreviewSound = { controller.previewTimbre(it) },
                 onDownloadMusicPack = bridge.onDownloadMusicPack,

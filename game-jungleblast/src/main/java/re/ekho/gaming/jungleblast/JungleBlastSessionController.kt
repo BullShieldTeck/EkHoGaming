@@ -155,7 +155,11 @@ class JungleBlastSessionController(
                 combine(activeTheme, progress) { theme, prog -> Pair(theme, prog) }
                     .collect { (theme, prog) ->
                         gameEngine.updateTheme(theme)
+                        gameEngine.setPieceRotationEnabled(prog.pieceRotationEnabled)
                         bridge.soundEngine.activeTimbre = prog.soundPackOverride ?: theme.soundTimbre
+                        if (_currentScreen.value == JungleBlastScreen.GAME) {
+                            _snapshot.value = gameEngine.snapshot()
+                        }
                     }
             }
             launch {
@@ -517,6 +521,12 @@ class JungleBlastSessionController(
 
     fun setSoundPackOverride(timbre: SoundTimbre?) {
         scope.launch { repository.setSoundPackOverride(timbre) }
+    }
+
+    fun setPieceRotationEnabled(enabled: Boolean) {
+        gameEngine.setPieceRotationEnabled(enabled)
+        _snapshot.value = gameEngine.snapshot()
+        scope.launch { repository.setPieceRotationEnabled(enabled) }
     }
 
     fun previewTimbre(timbre: SoundTimbre) {
