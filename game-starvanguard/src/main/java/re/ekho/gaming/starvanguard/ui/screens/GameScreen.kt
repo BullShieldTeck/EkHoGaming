@@ -2,6 +2,7 @@ package re.ekho.gaming.starvanguard.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,6 +98,7 @@ fun GameScreen(
     backgroundBitmap: ImageBitmap?,
     onStepSimulation: (Float) -> Unit,
     onDragShip: (Float) -> Unit,
+    @Suppress("UNUSED_PARAMETER")
     onSetShipTargetX: (Float) -> Unit,
     onAdvanceEndlessWave: () -> Unit,
     onPause: () -> Unit,
@@ -338,8 +343,8 @@ fun GameScreen(
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 var prevX = down.position.x
-                                var moved = false
-                                onSetShipTargetX((down.position.x / arenaWidthPx).coerceIn(0.07f, 0.93f))
+                                // 100 % relative sliding: unlock gameplay on down without teleporting the ship
+                                onDragShip(0f)
 
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -347,12 +352,9 @@ fun GameScreen(
                                     if (change == null || !change.pressed) break
                                     val dx = change.position.x - prevX
                                     if (abs(dx) > 0.5f) {
-                                        moved = true
                                         onDragShip(dx / arenaWidthPx)
                                         prevX = change.position.x
                                         change.consume()
-                                    } else if (!moved) {
-                                        onSetShipTargetX((change.position.x / arenaWidthPx).coerceIn(0.07f, 0.93f))
                                     }
                                 }
                             }
@@ -481,7 +483,7 @@ fun GameScreen(
                     ) {
                         if (snapshot.activeEffects.isEmpty()) {
                             Text(
-                                text = "Glissez sur l'arène pour piloter",
+                                text = "Glissez sur le pavé en bas",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = theme.textSecondary.copy(alpha = 0.78f),
                                 maxLines = 1,
@@ -506,6 +508,76 @@ fun GameScreen(
                             }
                         }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Dedicated fixed-height 88.dp piloting trackpad (100 % relative drag, avoids thumb occlusion)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp)
+                    .pointerInput(snapshot.status) {
+                        if (snapshot.status != GameStatus.PLAYING) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val padWidthPx = size.width.toFloat().coerceAtLeast(1f)
+                            var prevX = down.position.x
+                            onDragShip(0f)
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                if (change == null || !change.pressed) break
+                                val dx = change.position.x - prevX
+                                if (abs(dx) > 0.5f) {
+                                    onDragShip(dx / padWidthPx)
+                                    prevX = change.position.x
+                                    change.consume()
+                                }
+                            }
+                        }
+                    },
+                shape = RoundedCornerShape(16.dp),
+                color = theme.surfaceCard.copy(alpha = 0.82f),
+                border = BorderStroke(1.2.dp, theme.accentPrimary.copy(alpha = 0.45f))
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val shipFraction = snapshot.playerX.coerceIn(0.06f, 0.94f)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val railY = size.height * 0.58f
+                        val padX = size.width * 0.06f
+                        val railW = size.width - padX * 2f
+                        drawRoundRect(
+                            color = theme.accentPrimary.copy(alpha = 0.18f),
+                            topLeft = Offset(padX, railY - 3f),
+                            size = Size(railW, 6f),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                        val knobCx = padX + railW * ((shipFraction - 0.06f) / 0.88f).coerceIn(0f, 1f)
+                        drawCircle(
+                            color = theme.accentPrimary.copy(alpha = 0.28f),
+                            radius = 20f,
+                            center = Offset(knobCx, railY)
+                        )
+                        drawRoundRect(
+                            color = theme.accentPrimary,
+                            topLeft = Offset(knobCx - 22f, railY - 7f),
+                            size = Size(44f, 14f),
+                            cornerRadius = CornerRadius(7f, 7f)
+                        )
+                    }
+                    Text(
+                        text = "◀  GLISSEZ ICI POUR PILOTER  ▶",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                        color = theme.accentPrimary.copy(alpha = 0.88f),
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 8.dp)
+                    )
                 }
             }
         }

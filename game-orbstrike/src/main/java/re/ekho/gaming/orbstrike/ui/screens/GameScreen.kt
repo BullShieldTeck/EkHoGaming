@@ -494,7 +494,93 @@ fun GameScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Dedicated fixed-height 56.dp lower aim pad (keeps cannon & next orb unobstructed)
+            val cancelThresholdPx = with(density) { 22.dp.toPx() }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .pointerInput(snapshot.status) {
+                        if (snapshot.status != GameStatus.PLAYING) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val padW = size.width.toFloat().coerceAtLeast(1f)
+                            val normOffset = ((down.position.x / padW) - 0.5f).coerceIn(-0.5f, 0.5f)
+                            val startAngle = (-PI * 0.5 + normOffset * 1.15).toFloat()
+                                .coerceIn((-PI + 0.24).toFloat(), (-0.24).toFloat())
+                            var lastAngle = startAngle
+                            var prevX = down.position.x
+                            var dragged = false
+                            aimCancelled = false
+                            onUpdateAim(lastAngle, true)
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                if (change == null || !change.pressed) {
+                                    val wasCancelled = aimCancelled
+                                    aimCancelled = false
+                                    if (wasCancelled) {
+                                        onClearAim()
+                                    } else if (!dragged) {
+                                        onClearAim()
+                                        onSwapOrb()
+                                    } else {
+                                        onFireOrb(lastAngle)
+                                    }
+                                    break
+                                }
+                                if (!dragged && (change.position - down.position).getDistance() >= dragSlopPx) {
+                                    dragged = true
+                                }
+                                change.consume()
+                                val inCancelZone = change.position.y >= down.position.y + cancelThresholdPx
+                                if (inCancelZone) {
+                                    aimCancelled = true
+                                    onClearAim()
+                                } else {
+                                    aimCancelled = false
+                                    val dx = change.position.x - prevX
+                                    prevX = change.position.x
+                                    val sens = currentAimSensitivity.coerceIn(0.5f, 2.0f)
+                                    lastAngle = (lastAngle + (dx / padW) * 2.4f * sens)
+                                        .coerceIn((-PI + 0.24).toFloat(), (-0.24).toFloat())
+                                    onUpdateAim(lastAngle, true)
+                                }
+                            }
+                        }
+                    },
+                shape = RoundedCornerShape(16.dp),
+                color = theme.surfaceCard.copy(alpha = 0.78f),
+                border = BorderStroke(
+                    1.dp,
+                    if (aimCancelled) theme.highlightGold.copy(alpha = 0.75f)
+                    else theme.accentPrimary.copy(alpha = 0.35f)
+                )
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (aimCancelled) {
+                            "Relâchez pour annuler le tir"
+                        } else {
+                            "◀  GLISSEZ ICI POUR VISER • BAS = ANNULER  ▶"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                        color = if (aimCancelled) theme.highlightGold else theme.accentPrimary.copy(alpha = 0.88f),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Fixed-height Bottom Special & Swap Controls Bar (64.dp)
             Surface(

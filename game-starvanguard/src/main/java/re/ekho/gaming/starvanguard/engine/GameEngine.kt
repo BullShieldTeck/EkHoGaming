@@ -51,7 +51,7 @@ class GameEngine(
 
     private var playerX: Float = 0.5f
     private var playerTargetX: Float = 0.5f
-    private val playerY: Float = 0.89f
+    private val playerY: Float = 0.835f
     private var playerInvulnTimer: Float = 0f
     private var lives: Int = 3
     private val maxLives: Int = 3
@@ -288,7 +288,7 @@ class GameEngine(
         val centers = listOf(0.20f, 0.50f, 0.80f)
         val segW = 0.052f
         val segH = 0.022f
-        val bunkerY = 0.775f
+        val bunkerY = 0.725f
         for (cx in centers) {
             for (s in -1..1) {
                 bunkers.add(

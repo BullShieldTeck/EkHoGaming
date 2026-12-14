@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 object GameConstants {
     const val WORLD_WIDTH = 1000f
     const val WORLD_HEIGHT = 1500f
-    const val PADDLE_Y = 1315f
+    const val PADDLE_Y = 1240f
     const val PADDLE_HEIGHT = 26f
     const val PADDLE_DEFAULT_WIDTH = 210f
     const val PADDLE_WIDE_WIDTH = 320f

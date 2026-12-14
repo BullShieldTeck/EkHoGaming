@@ -140,7 +140,7 @@ fun GameScreen(
     onPreviewSfxVolume: () -> Unit = {}
 ) {
     val density = LocalDensity.current
-    val fingerLiftPx = with(density) { 74.dp.toPx() }
+    val fingerLiftPx = with(density) { 88.dp.toPx() }
     val dragSlopPx = with(density) { 10.dp.toPx() }
 
     var showQuitConfirm by remember { mutableStateOf(false) }

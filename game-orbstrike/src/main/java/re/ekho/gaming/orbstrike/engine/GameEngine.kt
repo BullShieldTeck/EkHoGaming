@@ -16,7 +16,7 @@ const val ORB_RADIUS = 0.5f
 const val ROW_STEP_Y = 0.8660254f
 const val CANNON_X = GRID_COLS * 0.5f
 const val CANNON_Y = GRID_ROWS * ROW_STEP_Y + 0.52f
-const val ARENA_HEIGHT = CANNON_Y + 0.88f
+const val ARENA_HEIGHT = CANNON_Y + 1.45f
 
 private const val ORB_SPEED = 20.0f
 private const val MIN_AIM_ANGLE_RAD = (-PI + 0.24).toFloat()

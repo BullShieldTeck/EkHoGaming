@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,6 +135,8 @@ fun GameScreen(
     onPreviewSfxVolume: () -> Unit = {},
     onSetAimSensitivity: (Float) -> Unit = {}
 ) {
+    val density = LocalDensity.current
+    val ballInHandLiftPx = with(density) { 60.dp.toPx() }
     val currentAimSensitivity by rememberUpdatedState(aimSensitivity)
     val latestSnapshot by rememberUpdatedState(snapshot)
 
@@ -383,17 +386,27 @@ fun GameScreen(
                                 }
 
                                 val (downTx, downTy) = toTableCoords(down.position.x, down.position.y)
-                                val draggingCueBall = snap.ballInHand &&
-                                    hypot(downTx - cue.x, downTy - cue.y) <= BALL_RADIUS * 3.4f
+                                val (liftedDownTx, liftedDownTy) = toTableCoords(
+                                    down.position.x,
+                                    down.position.y - ballInHandLiftPx
+                                )
+                                val directGrab = hypot(downTx - cue.x, downTy - cue.y) <= BALL_RADIUS * 3.4f
+                                val liftedGrab = hypot(liftedDownTx - cue.x, liftedDownTy - cue.y) <= BALL_RADIUS * 3.4f
+                                val draggingCueBall = snap.ballInHand && (directGrab || liftedGrab)
 
                                 if (draggingCueBall) {
                                     down.consume()
+                                    // Preserve starting offset when grabbing directly so ball doesn't jump; apply lift on drag
+                                    val activeLiftPx = if (directGrab) ballInHandLiftPx * 0.75f else ballInHandLiftPx
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                                         if (change == null || !change.pressed) break
                                         change.consume()
-                                        val (tx, ty) = toTableCoords(change.position.x, change.position.y)
+                                        val (tx, ty) = toTableCoords(
+                                            change.position.x,
+                                            change.position.y - activeLiftPx
+                                        )
                                         onMoveCueBall(tx, ty)
                                     }
                                 } else {

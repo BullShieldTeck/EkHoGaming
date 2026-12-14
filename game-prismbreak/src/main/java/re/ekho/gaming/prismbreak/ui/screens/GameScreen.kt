@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -70,6 +71,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -284,10 +288,13 @@ fun GameScreen(
 
             // Fixed-height lower control strip (supports touch drag in both modes + indicates tilt if active)
             val isTiltMode = progress.controlMode == ControlMode.TILT && isTiltAvailable
+            val railAccent = if (isTiltMode) theme.accentSecondary else theme.accentPrimary
+            val paddleFraction = ((snapshot.paddle.x + snapshot.paddle.width * 0.5f) / GameConstants.WORLD_WIDTH)
+                .coerceIn(0.06f, 0.94f)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(92.dp)
                     .padding(horizontal = 14.dp, vertical = 4.dp)
                     .pointerInput(Unit) {
                         detectTapGestures(onTap = { onArenaTap() })
@@ -302,14 +309,37 @@ fun GameScreen(
                         }
                     },
                 shape = RoundedCornerShape(16.dp),
-                color = theme.surfaceCard.copy(alpha = 0.72f),
+                color = theme.surfaceCard.copy(alpha = 0.78f),
                 border = BorderStroke(
-                    1.dp,
+                    1.2.dp,
                     if (isTiltMode) theme.accentSecondary.copy(alpha = 0.45f)
-                    else theme.accentPrimary.copy(alpha = 0.35f)
+                    else theme.accentPrimary.copy(alpha = 0.42f)
                 )
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val railY = size.height * 0.62f
+                        val padX = size.width * 0.06f
+                        val railW = size.width - padX * 2f
+                        drawRoundRect(
+                            color = railAccent.copy(alpha = 0.18f),
+                            topLeft = Offset(padX, railY - 3f),
+                            size = Size(railW, 6f),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                        val knobCx = padX + railW * ((paddleFraction - 0.06f) / 0.88f).coerceIn(0f, 1f)
+                        drawCircle(
+                            color = railAccent.copy(alpha = 0.28f),
+                            radius = 20f,
+                            center = Offset(knobCx, railY)
+                        )
+                        drawRoundRect(
+                            color = railAccent,
+                            topLeft = Offset(knobCx - 24f, railY - 7f),
+                            size = Size(48f, 14f),
+                            cornerRadius = CornerRadius(7f, 7f)
+                        )
+                    }
                     Text(
                         text = if (isTiltMode) {
                             "📱 PENCHEZ LE TÉLÉPHONE • TAP = TIR / LANCER"
@@ -317,8 +347,11 @@ fun GameScreen(
                             "◀  GLISSEZ ICI POUR DIRIGER • TAP = TIR / LANCER  ▶"
                         },
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                        color = if (isTiltMode) theme.accentSecondary else theme.accentPrimary.copy(alpha = 0.88f),
-                        textAlign = TextAlign.Center
+                        color = if (isTiltMode) theme.accentSecondary else theme.accentPrimary.copy(alpha = 0.90f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp, start = 8.dp, end = 8.dp)
                     )
                 }
             }
