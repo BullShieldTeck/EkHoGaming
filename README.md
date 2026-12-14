@@ -12,6 +12,10 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 | **PrismBreak** | Casse-Briques | 120 niveaux Campagne avec Boss + mode Arcade Infini + 28 badges |
 | **PacNova** | Labyrinthe (type Pac-Man) | 120 niveaux Campagne avec 12 Archontes Boss + mode Arcade Infini + 28 badges |
 | **JungleBlast** | Puzzle (type Block Blast) | Grille 8×8 sans gravité, 120 niveaux avec 12 Gardiens Boss + mode Arcade Infini + 28 badges |
+| **ViperFlux** | Serpent (type Snake Arcade) | Circuits néon & portails, 120 niveaux avec 12 Pare-Feu Boss + mode Arcade Infini + 28 badges |
+| **OrbStrike** | Bulles (type Bubble Shooter) | Visée par rebonds & cascades, 120 niveaux avec 12 Titans de Corail Boss + mode Arcade Infini + 28 badges |
+| **Fuse2048** | Fusion (type 2048 tactique) | Grille 4×4, jokers & sceaux, 120 niveaux avec 12 Golems de Métal Boss + mode Arcade Infini + 28 badges |
+| **StarVanguard** | Tir Spatial (type Space Shooter) | Escadrilles & power-ups, 120 niveaux avec 12 Vaisseaux-Mères Boss + mode Arcade Infini + 28 badges |
 
 ---
 
@@ -21,7 +25,7 @@ Hub d'arcade Android tout-en-un regroupant plusieurs jeux jouables hors-ligne ou
 - **Compte joueur & sauvegarde Cloud optionnelle** :
   - Au 1er lancement, choix entre **Créer un compte** (pseudo unique + mot de passe haché `SHA-256` côté client), **Se connecter** ou **Jouer en invité (100 % hors-ligne)**, avec modification du pseudo ou du mot de passe depuis le profil.
   - **Fusion intelligente automatique** à la connexion : les progrès réalisés en mode invité sont fusionnés sans doublon ni perte avec la sauvegarde Cloud existante.
-- **Sauvegarde & reprise du mode Infini** : mettez en pause ou changez de jeu et reprenez votre partie Infini exactement là où vous l'avez laissée sur **AstraStack**, **PrismBreak**, **PacNova** et **JungleBlast**.
+- **Sauvegarde & reprise du mode Infini** : mettez en pause ou changez de jeu et reprenez votre partie Infini exactement là où vous l'avez laissée sur l'ensemble des **8 jeux** du Hub.
 - **Personnalisation de l'accueil & profil accessible** : réorganisez vos jeux par glisser-déposer (`≡`) dans l'ordre qui vous convient et gérez votre compte joueur (connexion, pseudo, mot de passe) depuis les **Réglages** ou le **Classement**.
 - **Lecteur audio Open Lo-Fi partagé** : 15 pistes intégrées d'office au format `.ogg`, contrôles de lecture et téléchargement optionnel en un clic du pack complet (+151 pistes depuis [`BullShieldTeck/ekho-games-audio`](https://github.com/BullShieldTeck/ekho-games-audio)).
 - **Thèmes visuels & éditeur sur-mesure** : mode Hub **Auto / AMOLED Pur / Clair Pur**, thèmes débloqués par étoiles dans les jeux et créateur de thèmes personnalisés (couleurs, images de fond, timbres sonores).
@@ -39,7 +43,11 @@ EkHoGaming/
 ├── game-astrastack/    # Module complet du jeu AstraStack
 ├── game-prismbreak/    # Module complet du jeu PrismBreak
 ├── game-pacnova/       # Module complet du jeu PacNova
-└── game-jungleblast/   # Module complet du jeu JungleBlast (Block Blast)
+├── game-jungleblast/   # Module complet du jeu JungleBlast (Block Blast)
+├── game-viperflux/     # Module complet du jeu ViperFlux (Snake Arcade)
+├── game-orbstrike/     # Module complet du jeu OrbStrike (Bubble Shooter)
+├── game-fuse2048/      # Module complet du jeu Fuse2048 (Fusion 2048)
+└── game-starvanguard/  # Module complet du jeu StarVanguard (Tir Spatial)
 ```
 
 ---

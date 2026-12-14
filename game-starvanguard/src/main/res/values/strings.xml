@@ -1,0 +1,6 @@
+<resources>
+    <string name="starvanguard_title">StarVanguard</string>
+    <string name="starvanguard_title_victory">SECTEUR LIBÉRÉ !</string>
+    <string name="starvanguard_title_gameover">CHASSEUR DÉTRUIT</string>
+    <string name="starvanguard_title_campaign_complete">NÉBULEUSE D\'ÉMERAUDE SAUVÉE !</string>
+</resources>

@@ -52,10 +52,14 @@ import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
 import re.ekho.gaming.data.HubState
+import re.ekho.gaming.fuse2048.data.Fuse2048Repository
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
 import re.ekho.gaming.notifications.HubStreakReminderManager
+import re.ekho.gaming.orbstrike.data.OrbStrikeRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import re.ekho.gaming.starvanguard.data.StarVanguardRepository
+import re.ekho.gaming.viperflux.data.ViperFluxRepository
 import java.util.UUID
 
 enum class HubScreen {
@@ -74,6 +78,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val prismRepository = PrismBreakRepository(appContext)
     val pacNovaRepository = PacNovaRepository(appContext)
     val jungleBlastRepository = JungleBlastRepository(appContext)
+    val viperFluxRepository = ViperFluxRepository(appContext)
+    val orbStrikeRepository = OrbStrikeRepository(appContext)
+    val fuse2048Repository = Fuse2048Repository(appContext)
+    val starVanguardRepository = StarVanguardRepository(appContext)
     val customThemeStore = CustomThemeStore(appContext)
 
     val musicEngine = MusicEngine(appContext)
@@ -115,7 +123,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = resolveSystemTheme()
         )
 
-    val gameStats: StateFlow<Map<String, GameSummaryStats>> = combine(
+    private val batch1StatsFlow = combine(
         hubState,
         astraRepository.progressFlow,
         prismRepository.progressFlow,
@@ -128,6 +136,28 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             GameRegistry.GAME_PACNOVA to pac.toSummaryStats(hub.bestStreakDays),
             GameRegistry.GAME_JUNGLEBLAST to jungle.toSummaryStats(hub.bestStreakDays)
         )
+    }
+
+    private val batch2StatsFlow = combine(
+        hubState,
+        viperFluxRepository.progressFlow,
+        orbStrikeRepository.progressFlow,
+        fuse2048Repository.progressFlow,
+        starVanguardRepository.progressFlow
+    ) { hub, viper, orb, fuse, star ->
+        mapOf(
+            GameRegistry.GAME_VIPERFLUX to viper.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_ORBSTRIKE to orb.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_FUSE2048 to fuse.toSummaryStats(hub.bestStreakDays),
+            GameRegistry.GAME_STARVANGUARD to star.toSummaryStats(hub.bestStreakDays)
+        )
+    }
+
+    val gameStats: StateFlow<Map<String, GameSummaryStats>> = combine(
+        batch1StatsFlow,
+        batch2StatsFlow
+    ) { firstBatch, secondBatch ->
+        firstBatch + secondBatch
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -135,7 +165,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             GameRegistry.GAME_ASTRASTACK to GameSummaryStats(),
             GameRegistry.GAME_PRISMBREAK to GameSummaryStats(),
             GameRegistry.GAME_PACNOVA to GameSummaryStats(),
-            GameRegistry.GAME_JUNGLEBLAST to GameSummaryStats()
+            GameRegistry.GAME_JUNGLEBLAST to GameSummaryStats(),
+            GameRegistry.GAME_VIPERFLUX to GameSummaryStats(),
+            GameRegistry.GAME_ORBSTRIKE to GameSummaryStats(),
+            GameRegistry.GAME_FUSE2048 to GameSummaryStats(),
+            GameRegistry.GAME_STARVANGUARD to GameSummaryStats()
         )
     )
 
@@ -282,13 +316,24 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
         viewModelScope.launch {
-            combine(
-                hubState,
+            val gamesBatchA = combine(
                 astraRepository.progressFlow,
                 prismRepository.progressFlow,
                 pacNovaRepository.progressFlow,
-                combine(jungleBlastRepository.progressFlow, customThemes) { j, t -> j to t }
-            ) { hub, _, _, _, _ -> hub }
+                jungleBlastRepository.progressFlow
+            ) { a, p, pac, j -> listOf(a, p, pac, j) }
+            val gamesBatchB = combine(
+                viperFluxRepository.progressFlow,
+                orbStrikeRepository.progressFlow,
+                fuse2048Repository.progressFlow,
+                starVanguardRepository.progressFlow
+            ) { v, o, f, s -> listOf(v, o, f, s) }
+            combine(
+                hubState,
+                gamesBatchA,
+                gamesBatchB,
+                customThemes
+            ) { hub, _, _, _ -> hub }
                 .collect { hub ->
                     if (!isApplyingCloudRestore && isConnectedAccount(hub)) {
                         scheduleCloudSaveSync(hub)
@@ -414,6 +459,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 GameRegistry.GAME_PRISMBREAK -> prismRepository.eraseAllSavedData()
                 GameRegistry.GAME_PACNOVA -> pacNovaRepository.eraseAllSavedData()
                 GameRegistry.GAME_JUNGLEBLAST -> jungleBlastRepository.eraseAllSavedData()
+                GameRegistry.GAME_VIPERFLUX -> viperFluxRepository.eraseAllSavedData()
+                GameRegistry.GAME_ORBSTRIKE -> orbStrikeRepository.eraseAllSavedData()
+                GameRegistry.GAME_FUSE2048 -> fuse2048Repository.eraseAllSavedData()
+                GameRegistry.GAME_STARVANGUARD -> starVanguardRepository.eraseAllSavedData()
             }
             _statusBanner.value = "Sauvegarde de ${def.title} effacée."
         }
@@ -621,6 +670,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                         prismRepository = prismRepository,
                         pacNovaRepository = pacNovaRepository,
                         jungleBlastRepository = jungleBlastRepository,
+                        viperFluxRepository = viperFluxRepository,
+                        orbStrikeRepository = orbStrikeRepository,
+                        fuse2048Repository = fuse2048Repository,
+                        starVanguardRepository = starVanguardRepository,
                         customThemeStore = customThemeStore
                     )
                     appContext.contentResolver.openOutputStream(destUri)?.use { out ->
@@ -656,6 +709,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 prismRepository = prismRepository,
                 pacNovaRepository = pacNovaRepository,
                 jungleBlastRepository = jungleBlastRepository,
+                viperFluxRepository = viperFluxRepository,
+                orbStrikeRepository = orbStrikeRepository,
+                fuse2048Repository = fuse2048Repository,
+                starVanguardRepository = starVanguardRepository,
                 customThemeStore = customThemeStore
             )
             _statusBanner.value = result.fold(
@@ -826,6 +883,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                                 prismRepository = prismRepository,
                                 pacNovaRepository = pacNovaRepository,
                                 jungleBlastRepository = jungleBlastRepository,
+                                viperFluxRepository = viperFluxRepository,
+                                orbStrikeRepository = orbStrikeRepository,
+                                fuse2048Repository = fuse2048Repository,
+                                starVanguardRepository = starVanguardRepository,
                                 customThemeStore = customThemeStore
                             )
                             mergeSummary = mergeResult.getOrNull()
@@ -854,6 +915,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                             prismRepository = prismRepository,
                             pacNovaRepository = pacNovaRepository,
                             jungleBlastRepository = jungleBlastRepository,
+                            viperFluxRepository = viperFluxRepository,
+                            orbStrikeRepository = orbStrikeRepository,
+                            fuse2048Repository = fuse2048Repository,
+                            starVanguardRepository = starVanguardRepository,
                             customThemeStore = customThemeStore
                         )
                         lastCloudSaveHash = restoredPayload.contentHash
@@ -1099,11 +1164,19 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val prism = prismRepository.progressFlow.first()
         val pacNova = pacNovaRepository.progressFlow.first()
         val jungle = jungleBlastRepository.progressFlow.first()
+        val viper = viperFluxRepository.progressFlow.first()
+        val orb = orbStrikeRepository.progressFlow.first()
+        val fuse = fuse2048Repository.progressFlow.first()
+        val star = starVanguardRepository.progressFlow.first()
         return mapOf(
             GameRegistry.GAME_ASTRASTACK to astra.toSummaryStats(bestStreakDays),
             GameRegistry.GAME_PRISMBREAK to prism.toSummaryStats(bestStreakDays),
             GameRegistry.GAME_PACNOVA to pacNova.toSummaryStats(bestStreakDays),
-            GameRegistry.GAME_JUNGLEBLAST to jungle.toSummaryStats(bestStreakDays)
+            GameRegistry.GAME_JUNGLEBLAST to jungle.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_VIPERFLUX to viper.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_ORBSTRIKE to orb.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_FUSE2048 to fuse.toSummaryStats(bestStreakDays),
+            GameRegistry.GAME_STARVANGUARD to star.toSummaryStats(bestStreakDays)
         )
     }
 
@@ -1299,6 +1372,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 prismRepository = prismRepository,
                 pacNovaRepository = pacNovaRepository,
                 jungleBlastRepository = jungleBlastRepository,
+                viperFluxRepository = viperFluxRepository,
+                orbStrikeRepository = orbStrikeRepository,
+                fuse2048Repository = fuse2048Repository,
+                starVanguardRepository = starVanguardRepository,
                 customThemeStore = customThemeStore
             )
             if (!force && lastCloudSaveHash == payload.contentHash) return

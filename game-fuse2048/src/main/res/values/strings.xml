@@ -1,0 +1,6 @@
+<resources>
+    <string name="fuse2048_title">Fuse2048</string>
+    <string name="fuse2048_title_victory">RELIQUE FORGÉE !</string>
+    <string name="fuse2048_title_gameover">FORGE BLOQUÉE</string>
+    <string name="fuse2048_title_campaign_complete">PIERRE ÉTERNELLE FORGÉE !</string>
+</resources>

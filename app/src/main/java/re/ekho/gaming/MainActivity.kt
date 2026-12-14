@@ -24,9 +24,13 @@ import re.ekho.gaming.core.ui.theme.GameThemes
 import re.ekho.gaming.core.ui.theme.PrismBreakTheme
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubRepository
+import re.ekho.gaming.fuse2048.Fuse2048GameHost
 import re.ekho.gaming.jungleblast.JungleBlastGameHost
+import re.ekho.gaming.orbstrike.OrbStrikeGameHost
 import re.ekho.gaming.pacnova.PacNovaGameHost
 import re.ekho.gaming.prismbreak.PrismBreakGameHost
+import re.ekho.gaming.starvanguard.StarVanguardGameHost
+import re.ekho.gaming.viperflux.ViperFluxGameHost
 import re.ekho.gaming.ui.HubScreen
 import re.ekho.gaming.ui.HubViewModel
 import re.ekho.gaming.ui.screens.HubAboutScreen
@@ -106,6 +110,34 @@ class MainActivity : ComponentActivity() {
                     GameRegistry.GAME_JUNGLEBLAST -> {
                         JungleBlastGameHost(
                             repository = viewModel.jungleBlastRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_VIPERFLUX -> {
+                        ViperFluxGameHost(
+                            repository = viewModel.viperFluxRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_ORBSTRIKE -> {
+                        OrbStrikeGameHost(
+                            repository = viewModel.orbStrikeRepository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_FUSE2048 -> {
+                        Fuse2048GameHost(
+                            repository = viewModel.fuse2048Repository,
+                            bridge = viewModel.gameBridge
+                        )
+                    }
+
+                    GameRegistry.GAME_STARVANGUARD -> {
+                        StarVanguardGameHost(
+                            repository = viewModel.starVanguardRepository,
                             bridge = viewModel.gameBridge
                         )
                     }

@@ -1,0 +1,8 @@
+<resources>
+    <string name="viperflux_title">ViperFlux</string>
+    <string name="viperflux_label_cores">NOYAUX</string>
+    <string name="viperflux_hint_controls">Glissez n\'importe où sur l\'écran pour guider ViperFlux</string>
+    <string name="viperflux_title_victory">RÉSEAU PURIFIÉ !</string>
+    <string name="viperflux_title_gameover">CIRCUIT ROMPU</string>
+    <string name="viperflux_title_campaign_complete">CITÉ SOLAIRE LIBÉRÉE !</string>
+</resources>

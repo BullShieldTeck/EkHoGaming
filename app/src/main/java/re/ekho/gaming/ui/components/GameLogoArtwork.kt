@@ -311,6 +311,147 @@ fun GameLogoArtwork(
                     )
                 }
 
+                "viperflux" -> {
+                    val cols = 5
+                    val margin = w * 0.11f
+                    val gap = w * 0.03f
+                    val cell = (w - margin * 2f - gap * (cols - 1)) / cols
+                    val snakeCoords = listOf(
+                        0 to 3, 1 to 3, 2 to 3, 2 to 2, 2 to 1, 3 to 1
+                    )
+                    snakeCoords.forEachIndexed { idx, (c, r) ->
+                        val bx = margin + c * (cell + gap)
+                        val by = margin + r * (cell + gap)
+                        val isHead = idx == snakeCoords.lastIndex
+                        val col = if (isHead) Color(0xFFFACC15) else Color(0xFFFB923C).copy(alpha = 0.55f + idx * 0.08f)
+                        drawRoundRect(
+                            color = col,
+                            topLeft = Offset(bx, by),
+                            size = Size(cell, cell),
+                            cornerRadius = CornerRadius(cell * 0.3f, cell * 0.3f)
+                        )
+                        if (isHead) {
+                            drawCircle(Color(0xFF060913), radius = cell * 0.14f, center = Offset(bx + cell * 0.68f, by + cell * 0.34f))
+                            drawCircle(Color(0xFF060913), radius = cell * 0.14f, center = Offset(bx + cell * 0.68f, by + cell * 0.66f))
+                        }
+                    }
+                    // Glowing energy core target
+                    val fx = margin + 4 * (cell + gap) + cell * 0.5f
+                    val fy = margin + 1 * (cell + gap) + cell * 0.5f
+                    drawCircle(color = Color(0xFF38BDF8).copy(alpha = 0.35f), radius = cell * 0.62f, center = Offset(fx, fy))
+                    drawCircle(color = Color(0xFF38BDF8), radius = cell * 0.36f, center = Offset(fx, fy))
+                    drawCircle(color = Color.White, radius = cell * 0.16f, center = Offset(fx, fy))
+                }
+
+                "orbstrike" -> {
+                    val r = w * 0.115f
+                    val orbPalette = listOf(
+                        Color(0xFF22D3EE),
+                        Color(0xFFA855F7),
+                        Color(0xFF34D399),
+                        Color(0xFFF43F5E)
+                    )
+                    val topCenters = listOf(
+                        Offset(w * 0.24f, h * 0.22f) to orbPalette[0],
+                        Offset(w * 0.50f, h * 0.22f) to orbPalette[1],
+                        Offset(w * 0.76f, h * 0.22f) to orbPalette[2],
+                        Offset(w * 0.37f, h * 0.42f) to orbPalette[3],
+                        Offset(w * 0.63f, h * 0.42f) to orbPalette[0]
+                    )
+                    topCenters.forEach { (center, col) ->
+                        drawCircle(color = col, radius = r, center = center)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.48f),
+                            radius = r * 0.32f,
+                            center = Offset(center.x - r * 0.3f, center.y - r * 0.3f)
+                        )
+                    }
+                    // Aim trajectory dots
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.7f), radius = w * 0.025f, center = Offset(w * 0.55f, h * 0.60f))
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.5f), radius = w * 0.022f, center = Offset(w * 0.59f, h * 0.52f))
+                    // Shooter crystal orb at bottom
+                    val sc = Offset(w * 0.50f, h * 0.78f)
+                    drawCircle(color = accentPrimary.copy(alpha = 0.35f), radius = r * 1.35f, center = sc)
+                    drawCircle(color = accentPrimary, radius = r * 0.95f, center = sc)
+                    drawCircle(color = Color.White, radius = r * 0.35f, center = Offset(sc.x - r * 0.24f, sc.y - r * 0.24f))
+                }
+
+                "fuse2048" -> {
+                    val margin = w * 0.13f
+                    val gap = w * 0.06f
+                    val tile = (w - margin * 2f - gap) * 0.5f
+                    val tileColors = listOf(
+                        Color(0xFFFDE047),
+                        Color(0xFFFB923C),
+                        Color(0xFFEF4444),
+                        Color(0xFFA855F7)
+                    )
+                    val positions = listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1)
+                    positions.forEachIndexed { idx, (c, r) ->
+                        val bx = margin + c * (tile + gap)
+                        val by = margin + r * (tile + gap)
+                        drawRoundRect(
+                            color = tileColors[idx],
+                            topLeft = Offset(bx, by),
+                            size = Size(tile, tile),
+                            cornerRadius = CornerRadius(tile * 0.24f, tile * 0.24f)
+                        )
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.36f),
+                            topLeft = Offset(bx + tile * 0.14f, by + tile * 0.12f),
+                            size = Size(tile * 0.72f, tile * 0.22f),
+                            cornerRadius = CornerRadius(tile * 0.10f, tile * 0.10f)
+                        )
+                        // Geometric value pip indicator (1..4 pips)
+                        val cx = bx + tile * 0.5f
+                        val cy = by + tile * 0.60f
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.92f),
+                            radius = tile * (0.11f + idx * 0.03f),
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
+
+                "starvanguard" -> {
+                    // Enemy squadron row at top
+                    val invCols = listOf(Color(0xFFF43F5E), Color(0xFFA855F7), Color(0xFFF43F5E))
+                    invCols.forEachIndexed { idx, col ->
+                        val cx = w * (0.24f + idx * 0.26f)
+                        val cy = h * (if (idx == 1) 0.20f else 0.28f)
+                        drawRoundRect(
+                            color = col,
+                            topLeft = Offset(cx - w * 0.095f, cy - h * 0.055f),
+                            size = Size(w * 0.19f, h * 0.11f),
+                            cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                        )
+                        drawCircle(Color.White, radius = w * 0.022f, center = Offset(cx - w * 0.035f, cy))
+                        drawCircle(Color.White, radius = w * 0.022f, center = Offset(cx + w * 0.035f, cy))
+                    }
+                    // Plasma laser bolt
+                    drawRoundRect(
+                        color = Color(0xFFFDE047),
+                        topLeft = Offset(w * 0.475f, h * 0.39f),
+                        size = Size(w * 0.05f, h * 0.20f),
+                        cornerRadius = CornerRadius(w * 0.025f, w * 0.025f)
+                    )
+                    // StarVanguard fighter hull at bottom
+                    val shipY = h * 0.76f
+                    drawRoundRect(
+                        color = Color(0xFF38BDF8),
+                        topLeft = Offset(w * 0.28f, shipY),
+                        size = Size(w * 0.44f, h * 0.11f),
+                        cornerRadius = CornerRadius(h * 0.05f, h * 0.05f)
+                    )
+                    drawRoundRect(
+                        color = Color(0xFF00F5D4),
+                        topLeft = Offset(w * 0.42f, shipY - h * 0.09f),
+                        size = Size(w * 0.16f, h * 0.14f),
+                        cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+                    )
+                    drawCircle(Color.White, radius = w * 0.042f, center = Offset(w * 0.50f, shipY + h * 0.03f))
+                }
+
                 else -> {
                     drawCircle(
                         brush = Brush.radialGradient(

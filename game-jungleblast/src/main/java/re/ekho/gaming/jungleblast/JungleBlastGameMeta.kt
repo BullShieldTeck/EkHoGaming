@@ -15,6 +15,6 @@ object JungleBlastGameMeta {
         badgeCount = 28,
         accentPrimaryHex = 0xFF22C55EL,
         accentSecondaryHex = 0xFFF59E0BL,
-        isNew = true
+        isNew = false
     )
 }

@@ -19,6 +19,10 @@ enum class ThemePreviewStyle {
     PRISMBREAK,
     PACNOVA,
     JUNGLEBLAST,
+    VIPERFLUX,
+    ORBSTRIKE,
+    FUSE2048,
+    STARVANGUARD,
     GENERIC
 }
 
@@ -146,6 +150,97 @@ fun CoreThemeMiniPreviewCanvas(
                     }
                 }
             }
+        } else if (previewStyle == ThemePreviewStyle.VIPERFLUX) {
+            val seg = 11f
+            val step = 13f
+            val baseY = size.height * 0.56f
+            val snakePoints = listOf(
+                0.18f to baseY,
+                0.18f + step / size.width to baseY,
+                0.18f + (step * 2f) / size.width to baseY,
+                0.18f + (step * 3f) / size.width to baseY,
+                0.18f + (step * 3f) / size.width to baseY - step,
+                0.18f + (step * 4f) / size.width to baseY - step,
+                0.18f + (step * 5f) / size.width to baseY - step
+            )
+            val bodyCol = palette.getOrElse(0) { themeItem.accentPrimary }
+            snakePoints.forEachIndexed { idx, (fx, py) ->
+                val px = size.width * fx
+                val isHead = idx == snakePoints.lastIndex
+                drawRoundRect(
+                    color = if (isHead) themeItem.highlightGold else bodyCol.copy(alpha = 0.65f + idx * 0.05f),
+                    topLeft = Offset(px, py),
+                    size = Size(seg, seg),
+                    cornerRadius = CornerRadius(3.5f, 3.5f)
+                )
+            }
+            val foodX = size.width * 0.78f
+            drawCircle(color = themeItem.accentSecondary.copy(alpha = 0.35f), radius = 10f, center = Offset(foodX, baseY - step + 5f))
+            drawCircle(color = themeItem.accentSecondary, radius = 5.5f, center = Offset(foodX, baseY - step + 5f))
+        } else if (previewStyle == ThemePreviewStyle.ORBSTRIKE) {
+            val r = 8.5f
+            val cols = 7
+            val startX = (size.width - cols * (r * 2.15f)) * 0.5f + r
+            for (row in 0..1) {
+                for (c in 0 until cols) {
+                    val cx = startX + c * (r * 2.15f) + (if (row == 1) r * 0.9f else 0f)
+                    val cy = 16f + row * (r * 1.85f)
+                    val orbCol = palette[(row * 2 + c) % palette.size]
+                    drawCircle(color = orbCol, radius = r, center = Offset(cx, cy))
+                    drawCircle(color = Color.White.copy(alpha = 0.45f), radius = r * 0.32f, center = Offset(cx - r * 0.3f, cy - r * 0.3f))
+                }
+            }
+            val shooterX = size.width * 0.5f
+            val shooterY = size.height - 14f
+            drawCircle(color = themeItem.accentPrimary, radius = 8f, center = Offset(shooterX, shooterY))
+            drawCircle(color = themeItem.highlightGold, radius = 3.5f, center = Offset(shooterX + 14f, shooterY - 14f))
+        } else if (previewStyle == ThemePreviewStyle.FUSE2048) {
+            val tile = 14f
+            val gap = 3f
+            val step = tile + gap
+            val startX = (size.width - step * 4f) * 0.5f
+            val startY = 10f
+            for (r in 0..3) {
+                for (c in 0..3) {
+                    val x = startX + c * step
+                    val y = startY + r * step
+                    val active = (r == 0 && c in 0..2) || (r == 1 && c in 1..3) || (r == 2 && c == 2) || (r == 3 && c in 0..1)
+                    val col = if (active) palette[(r + c * 2) % palette.size] else Color.White.copy(alpha = 0.08f)
+                    drawRoundRect(
+                        color = col,
+                        topLeft = Offset(x, y),
+                        size = Size(tile, tile),
+                        cornerRadius = CornerRadius(3.5f, 3.5f)
+                    )
+                }
+            }
+        } else if (previewStyle == ThemePreviewStyle.STARVANGUARD) {
+            val invCol = palette.getOrElse(1) { themeItem.accentSecondary }
+            val cols = 5
+            val span = (size.width - 56f) / (cols - 1).coerceAtLeast(1)
+            for (c in 0 until cols) {
+                val ix = 28f + c * span
+                drawRoundRect(
+                    color = invCol,
+                    topLeft = Offset(ix - 8f, 14f + (c % 2) * 8f),
+                    size = Size(16f, 9f),
+                    cornerRadius = CornerRadius(3f, 3f)
+                )
+            }
+            val shipX = size.width * 0.5f
+            val shipY = size.height - 14f
+            drawRoundRect(
+                color = themeItem.accentPrimary,
+                topLeft = Offset(shipX - 12f, shipY - 4f),
+                size = Size(24f, 8f),
+                cornerRadius = CornerRadius(4f, 4f)
+            )
+            drawRoundRect(
+                color = themeItem.highlightGold,
+                topLeft = Offset(shipX - 2f, shipY - 26f),
+                size = Size(4f, 14f),
+                cornerRadius = CornerRadius(2f, 2f)
+            )
         } else {
             val cell = 14f
             val gap = 2f

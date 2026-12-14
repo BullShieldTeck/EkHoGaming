@@ -5,9 +5,13 @@ import org.json.JSONObject
 import re.ekho.gaming.astrastack.data.AstraStackRepository
 import re.ekho.gaming.core.data.CustomThemeStore
 import re.ekho.gaming.core.leaderboard.LeaderboardClient
+import re.ekho.gaming.fuse2048.data.Fuse2048Repository
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
+import re.ekho.gaming.orbstrike.data.OrbStrikeRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import re.ekho.gaming.starvanguard.data.StarVanguardRepository
+import re.ekho.gaming.viperflux.data.ViperFluxRepository
 
 import kotlin.math.max
 
@@ -42,6 +46,10 @@ object HubBackupManager {
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
         jungleBlastRepository: JungleBlastRepository,
+        viperFluxRepository: ViperFluxRepository,
+        orbStrikeRepository: OrbStrikeRepository,
+        fuse2048Repository: Fuse2048Repository,
+        starVanguardRepository: StarVanguardRepository,
         customThemeStore: CustomThemeStore,
         pretty: Boolean = true
     ): String {
@@ -51,6 +59,10 @@ object HubBackupManager {
             prismObj = prismRepository.exportStateJson(),
             pacNovaObj = pacNovaRepository.exportStateJson(),
             jungleBlastObj = jungleBlastRepository.exportStateJson(),
+            viperFluxObj = viperFluxRepository.exportStateJson(),
+            orbStrikeObj = orbStrikeRepository.exportStateJson(),
+            fuse2048Obj = fuse2048Repository.exportStateJson(),
+            starVanguardObj = starVanguardRepository.exportStateJson(),
             themesArr = customThemeStore.exportAllToJsonArray(),
             exportedAtMillis = System.currentTimeMillis()
         )
@@ -63,6 +75,10 @@ object HubBackupManager {
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
         jungleBlastRepository: JungleBlastRepository,
+        viperFluxRepository: ViperFluxRepository,
+        orbStrikeRepository: OrbStrikeRepository,
+        fuse2048Repository: Fuse2048Repository,
+        starVanguardRepository: StarVanguardRepository,
         customThemeStore: CustomThemeStore
     ): CloudBackupPayload {
         val hubObj = hubRepository.exportStateJson()
@@ -70,11 +86,23 @@ object HubBackupManager {
         val prismObj = prismRepository.exportStateJson()
         val pacNovaObj = pacNovaRepository.exportStateJson()
         val jungleBlastObj = jungleBlastRepository.exportStateJson()
+        val viperFluxObj = viperFluxRepository.exportStateJson()
+        val orbStrikeObj = orbStrikeRepository.exportStateJson()
+        val fuse2048Obj = fuse2048Repository.exportStateJson()
+        val starVanguardObj = starVanguardRepository.exportStateJson()
         val themesArr = customThemeStore.exportAllToJsonArray()
 
-        val canonicalRoot = assembleBackupJson(hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj, themesArr, exportedAtMillis = null)
+        val canonicalRoot = assembleBackupJson(
+            hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj,
+            viperFluxObj, orbStrikeObj, fuse2048Obj, starVanguardObj,
+            themesArr, exportedAtMillis = null
+        )
         val contentHash = LeaderboardClient.sha256Hex(canonicalRoot.toString())
-        val fullRoot = assembleBackupJson(hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj, themesArr, exportedAtMillis = System.currentTimeMillis())
+        val fullRoot = assembleBackupJson(
+            hubObj, astraObj, prismObj, pacNovaObj, jungleBlastObj,
+            viperFluxObj, orbStrikeObj, fuse2048Obj, starVanguardObj,
+            themesArr, exportedAtMillis = System.currentTimeMillis()
+        )
         return CloudBackupPayload(
             compactJson = fullRoot.toString(),
             contentHash = contentHash
@@ -87,6 +115,10 @@ object HubBackupManager {
         prismObj: JSONObject,
         pacNovaObj: JSONObject,
         jungleBlastObj: JSONObject,
+        viperFluxObj: JSONObject,
+        orbStrikeObj: JSONObject,
+        fuse2048Obj: JSONObject,
+        starVanguardObj: JSONObject,
         themesArr: JSONArray,
         exportedAtMillis: Long?
     ): JSONObject = JSONObject().apply {
@@ -101,6 +133,10 @@ object HubBackupManager {
             put(GameRegistry.GAME_PRISMBREAK, prismObj)
             put(GameRegistry.GAME_PACNOVA, pacNovaObj)
             put(GameRegistry.GAME_JUNGLEBLAST, jungleBlastObj)
+            put(GameRegistry.GAME_VIPERFLUX, viperFluxObj)
+            put(GameRegistry.GAME_ORBSTRIKE, orbStrikeObj)
+            put(GameRegistry.GAME_FUSE2048, fuse2048Obj)
+            put(GameRegistry.GAME_STARVANGUARD, starVanguardObj)
         })
         put("customThemes", themesArr)
     }
@@ -112,6 +148,10 @@ object HubBackupManager {
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
         jungleBlastRepository: JungleBlastRepository,
+        viperFluxRepository: ViperFluxRepository,
+        orbStrikeRepository: OrbStrikeRepository,
+        fuse2048Repository: Fuse2048Repository,
+        starVanguardRepository: StarVanguardRepository,
         customThemeStore: CustomThemeStore
     ): Result<BackupImportSummary> {
         val parsed = parseAndValidateBackup(rawJson).getOrElse { return Result.failure(it) }
@@ -136,6 +176,22 @@ object HubBackupManager {
             jungleBlastRepository.importStateJson(it)
             gamesRestored++
         }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_VIPERFLUX)?.let {
+            viperFluxRepository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_ORBSTRIKE)?.let {
+            orbStrikeRepository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_FUSE2048)?.let {
+            fuse2048Repository.importStateJson(it)
+            gamesRestored++
+        }
+        parsed.gamesObj.optJSONObject(GameRegistry.GAME_STARVANGUARD)?.let {
+            starVanguardRepository.importStateJson(it)
+            gamesRestored++
+        }
 
         customThemeStore.replaceAllFromJsonArray(parsed.themesArr)
 
@@ -154,6 +210,10 @@ object HubBackupManager {
         prismRepository: PrismBreakRepository,
         pacNovaRepository: PacNovaRepository,
         jungleBlastRepository: JungleBlastRepository,
+        viperFluxRepository: ViperFluxRepository,
+        orbStrikeRepository: OrbStrikeRepository,
+        fuse2048Repository: Fuse2048Repository,
+        starVanguardRepository: StarVanguardRepository,
         customThemeStore: CustomThemeStore
     ): Result<BackupMergeSummary> {
         val cloud = parseAndValidateBackup(rawCloudJson).getOrElse { return Result.failure(it) }
@@ -163,6 +223,10 @@ object HubBackupManager {
         val localPrism = prismRepository.exportStateJson()
         val localPacNova = pacNovaRepository.exportStateJson()
         val localJungleBlast = jungleBlastRepository.exportStateJson()
+        val localViperFlux = viperFluxRepository.exportStateJson()
+        val localOrbStrike = orbStrikeRepository.exportStateJson()
+        val localFuse2048 = fuse2048Repository.exportStateJson()
+        val localStarVanguard = starVanguardRepository.exportStateJson()
         val localThemes = customThemeStore.exportAllToJsonArray()
 
         val (mergedHub, hubContributed) = mergeHubStateJson(localHub, cloud.hubObj)
@@ -181,6 +245,22 @@ object HubBackupManager {
         val (mergedJungleBlast, jungleContributed) = mergeGameStateJson(
             localObj = localJungleBlast,
             cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_JUNGLEBLAST)
+        )
+        val (mergedViperFlux, viperContributed) = mergeGameStateJson(
+            localObj = localViperFlux,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_VIPERFLUX)
+        )
+        val (mergedOrbStrike, orbContributed) = mergeGameStateJson(
+            localObj = localOrbStrike,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_ORBSTRIKE)
+        )
+        val (mergedFuse2048, fuseContributed) = mergeGameStateJson(
+            localObj = localFuse2048,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_FUSE2048)
+        )
+        val (mergedStarVanguard, starContributed) = mergeGameStateJson(
+            localObj = localStarVanguard,
+            cloudObj = cloud.gamesObj.optJSONObject(GameRegistry.GAME_STARVANGUARD)
         )
         val (mergedThemes, themesContributed) = mergeCustomThemesJsonArray(localThemes, cloud.themesArr)
 
@@ -202,13 +282,31 @@ object HubBackupManager {
             jungleBlastRepository.importStateJson(mergedJungleBlast)
             gamesRestored++
         }
+        if (mergedViperFlux != null) {
+            viperFluxRepository.importStateJson(mergedViperFlux)
+            gamesRestored++
+        }
+        if (mergedOrbStrike != null) {
+            orbStrikeRepository.importStateJson(mergedOrbStrike)
+            gamesRestored++
+        }
+        if (mergedFuse2048 != null) {
+            fuse2048Repository.importStateJson(mergedFuse2048)
+            gamesRestored++
+        }
+        if (mergedStarVanguard != null) {
+            starVanguardRepository.importStateJson(mergedStarVanguard)
+            gamesRestored++
+        }
         customThemeStore.replaceAllFromJsonArray(mergedThemes)
 
         return Result.success(
             BackupMergeSummary(
                 gamesRestored = gamesRestored,
                 customThemesRestored = mergedThemes.length(),
-                mergedLocalProgress = hubContributed || astraContributed || prismContributed || pacNovaContributed || jungleContributed || themesContributed
+                mergedLocalProgress = hubContributed || astraContributed || prismContributed ||
+                    pacNovaContributed || jungleContributed || viperContributed ||
+                    orbContributed || fuseContributed || starContributed || themesContributed
             )
         )
     }
@@ -333,7 +431,20 @@ object HubBackupManager {
             "gamesPlayed" to 0,
             "bossesDefeated" to 0,
             "maxComboEver" to 0,
+            "bestCombo" to 0,
             "totalPowerUpsCollected" to 0,
+            "totalCoresAbsorbed" to 0,
+            "totalPortalsUsed" to 0,
+            "maxSnakeLength" to 0,
+            "totalOrbsPopped" to 0,
+            "totalCascadeDrops" to 0,
+            "totalShotsFired" to 0,
+            "totalSpecialsUsed" to 0,
+            "totalMerges" to 0,
+            "highestTileEver" to 0,
+            "totalSealsBroken" to 0,
+            "totalMoves" to 0,
+            "totalEnemiesDestroyed" to 0,
             "customThemesCreated" to 0
         )
         for ((key, defaultVal) in maxKeys) {

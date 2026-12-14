@@ -17,8 +17,8 @@ android {
         applicationId = "re.ekho.gaming"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.5.3"
+        versionCode = 10
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -96,6 +96,10 @@ dependencies {
     implementation(project(":game-prismbreak"))
     implementation(project(":game-pacnova"))
     implementation(project(":game-jungleblast"))
+    implementation(project(":game-viperflux"))
+    implementation(project(":game-orbstrike"))
+    implementation(project(":game-fuse2048"))
+    implementation(project(":game-starvanguard"))
 
     testImplementation(libs.androidx.core)
     testImplementation(libs.androidx.junit)

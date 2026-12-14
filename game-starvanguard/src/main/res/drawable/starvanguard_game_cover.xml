@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Deep Nebula background -->
+    <path
+        android:fillColor="#08051A"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Subtle nebula glow -->
+    <path
+        android:fillColor="#26134F"
+        android:pathData="M14,26a36,24 0 1,0 72,0a36,24 0 1,0 -72,0z" />
+    <!-- Enemy drones top row -->
+    <path
+        android:fillColor="#E879F9"
+        android:pathData="M24,22l8,6l-3,6h-10l-3,-6z" />
+    <path
+        android:fillColor="#A78BFA"
+        android:pathData="M54,18l9,7l-3,7h-12l-3,-7z" />
+    <path
+        android:fillColor="#E879F9"
+        android:pathData="M84,22l8,6l-3,6h-10l-3,-6z" />
+    <!-- Twin plasma laser beams -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M47,40h3v22h-3z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M58,40h3v22h-3z" />
+    <!-- StarVanguard fighter wings -->
+    <path
+        android:fillColor="#A78BFA"
+        android:pathData="M54,60l24,26l-10,4l-14,-8l-14,8l-10,-4z" />
+    <!-- Fighter hull -->
+    <path
+        android:fillColor="#F5F3FF"
+        android:pathData="M54,52l9,22l-9,8l-9,-8z" />
+    <!-- Cockpit -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M54,60l4,8l-4,4l-4,-4z" />
+    <!-- Thruster flame -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M50,84l4,10l4,-10z" />
+</vector>

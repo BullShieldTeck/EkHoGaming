@@ -21,9 +21,13 @@ import re.ekho.gaming.core.ui.theme.SoundTimbre
 import re.ekho.gaming.data.GameRegistry
 import re.ekho.gaming.data.HubBackupManager
 import re.ekho.gaming.data.HubRepository
+import re.ekho.gaming.fuse2048.data.Fuse2048Repository
 import re.ekho.gaming.jungleblast.data.JungleBlastRepository
+import re.ekho.gaming.orbstrike.data.OrbStrikeRepository
 import re.ekho.gaming.pacnova.data.PacNovaRepository
 import re.ekho.gaming.prismbreak.data.PrismBreakRepository
+import re.ekho.gaming.starvanguard.data.StarVanguardRepository
+import re.ekho.gaming.viperflux.data.ViperFluxRepository
 
 @RunWith(RobolectricTestRunner::class)
 class HubUnitTest {
@@ -33,6 +37,10 @@ class HubUnitTest {
     private lateinit var prismRepository: PrismBreakRepository
     private lateinit var pacNovaRepository: PacNovaRepository
     private lateinit var jungleBlastRepository: JungleBlastRepository
+    private lateinit var viperFluxRepository: ViperFluxRepository
+    private lateinit var orbStrikeRepository: OrbStrikeRepository
+    private lateinit var fuse2048Repository: Fuse2048Repository
+    private lateinit var starVanguardRepository: StarVanguardRepository
     private lateinit var customThemeStore: CustomThemeStore
 
     @Before
@@ -43,6 +51,10 @@ class HubUnitTest {
         prismRepository = PrismBreakRepository(app)
         pacNovaRepository = PacNovaRepository(app)
         jungleBlastRepository = JungleBlastRepository(app)
+        viperFluxRepository = ViperFluxRepository(app)
+        orbStrikeRepository = OrbStrikeRepository(app)
+        fuse2048Repository = Fuse2048Repository(app)
+        starVanguardRepository = StarVanguardRepository(app)
         customThemeStore = CustomThemeStore(app)
 
         hubRepository.eraseAllHubData()
@@ -50,6 +62,10 @@ class HubUnitTest {
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
         jungleBlastRepository.eraseAllSavedData()
+        viperFluxRepository.eraseAllSavedData()
+        orbStrikeRepository.eraseAllSavedData()
+        fuse2048Repository.eraseAllSavedData()
+        starVanguardRepository.eraseAllSavedData()
         customThemeStore.clearAll()
     }
 
@@ -61,7 +77,11 @@ class HubUnitTest {
                 GameRegistry.GAME_ASTRASTACK,
                 GameRegistry.GAME_PRISMBREAK,
                 GameRegistry.GAME_PACNOVA,
-                GameRegistry.GAME_JUNGLEBLAST
+                GameRegistry.GAME_JUNGLEBLAST,
+                GameRegistry.GAME_VIPERFLUX,
+                GameRegistry.GAME_ORBSTRIKE,
+                GameRegistry.GAME_FUSE2048,
+                GameRegistry.GAME_STARVANGUARD
             ),
             state.installedGameIds
         )
@@ -73,11 +93,16 @@ class HubUnitTest {
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PRISMBREAK))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_PACNOVA))
         assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_JUNGLEBLAST))
-        assertTrue(GameRegistry.GAME_PACNOVA in state.installedGameIds)
-        assertTrue(GameRegistry.GAME_JUNGLEBLAST in state.installedGameIds)
-        assertEquals(4, GameRegistry.allGames.size)
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_VIPERFLUX))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_ORBSTRIKE))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_FUSE2048))
+        assertTrue(GameRegistry.isPreinstalled(GameRegistry.GAME_STARVANGUARD))
+        assertEquals(8, GameRegistry.allGames.size)
         assertFalse(GameRegistry.isPreinstalled("future_downloadable_game"))
-        assertEquals(listOf("Puzzle", "Casse-Briques", "Labyrinthe"), GameRegistry.allGames.map { it.category }.distinct())
+        assertEquals(
+            listOf("Puzzle", "Casse-Briques", "Labyrinthe", "Serpent", "Bulles", "Fusion", "Tir Spatial"),
+            GameRegistry.allGames.map { it.category }.distinct()
+        )
     }
 
     @Test
@@ -112,6 +137,10 @@ class HubUnitTest {
         hubRepository.uninstallGame(GameRegistry.GAME_PRISMBREAK)
         hubRepository.uninstallGame(GameRegistry.GAME_PACNOVA)
         hubRepository.uninstallGame(GameRegistry.GAME_JUNGLEBLAST)
+        hubRepository.uninstallGame(GameRegistry.GAME_VIPERFLUX)
+        hubRepository.uninstallGame(GameRegistry.GAME_ORBSTRIKE)
+        hubRepository.uninstallGame(GameRegistry.GAME_FUSE2048)
+        hubRepository.uninstallGame(GameRegistry.GAME_STARVANGUARD)
 
         val stateAfterUninstall = hubRepository.hubStateFlow.first()
         assertTrue(stateAfterUninstall.installedGameIds.isEmpty())
@@ -211,6 +240,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
 
@@ -222,6 +255,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(badResult.isFailure)
@@ -233,6 +270,10 @@ class HubUnitTest {
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
         jungleBlastRepository.eraseAllSavedData()
+        viperFluxRepository.eraseAllSavedData()
+        orbStrikeRepository.eraseAllSavedData()
+        fuse2048Repository.eraseAllSavedData()
+        starVanguardRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         val restoreResult = HubBackupManager.importFullBackupJson(
@@ -242,11 +283,15 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restoreResult.isSuccess)
         val summary = restoreResult.getOrThrow()
-        assertEquals(4, summary.gamesRestored)
+        assertEquals(8, summary.gamesRestored)
         assertEquals(1, summary.customThemesRestored)
 
         val restoredHub = hubRepository.hubStateFlow.first()
@@ -255,7 +300,11 @@ class HubUnitTest {
             setOf(
                 GameRegistry.GAME_ASTRASTACK,
                 GameRegistry.GAME_PACNOVA,
-                GameRegistry.GAME_JUNGLEBLAST
+                GameRegistry.GAME_JUNGLEBLAST,
+                GameRegistry.GAME_VIPERFLUX,
+                GameRegistry.GAME_ORBSTRIKE,
+                GameRegistry.GAME_FUSE2048,
+                GameRegistry.GAME_STARVANGUARD
             ),
             restoredHub.installedGameIds
         )
@@ -296,6 +345,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
 
@@ -312,6 +365,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restoreResult.isSuccess)
@@ -342,6 +399,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         Thread.sleep(5)
@@ -351,6 +412,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertFalse(payload1.compactJson.contains("\n  "))
@@ -371,6 +436,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertFalse(payload1.contentHash == payload3.contentHash)
@@ -384,6 +453,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(restore.isSuccess)
@@ -413,6 +486,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore,
             pretty = false
         )
@@ -423,6 +500,10 @@ class HubUnitTest {
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
         jungleBlastRepository.eraseAllSavedData()
+        viperFluxRepository.eraseAllSavedData()
+        orbStrikeRepository.eraseAllSavedData()
+        fuse2048Repository.eraseAllSavedData()
+        starVanguardRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         hubRepository.recordDailyActivity(day20200 + 1) // Consecutive day -> should merge with Cloud streak 4 -> 5!
@@ -441,12 +522,16 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertTrue(mergeResult.isSuccess)
         val summary = mergeResult.getOrThrow()
         assertTrue(summary.mergedLocalProgress)
-        assertEquals(4, summary.gamesRestored)
+        assertEquals(8, summary.gamesRestored)
         assertEquals(2, summary.customThemesRestored)
 
         val mergedHub = hubRepository.hubStateFlow.first()
@@ -480,6 +565,10 @@ class HubUnitTest {
         prismRepository.eraseAllSavedData()
         pacNovaRepository.eraseAllSavedData()
         jungleBlastRepository.eraseAllSavedData()
+        viperFluxRepository.eraseAllSavedData()
+        orbStrikeRepository.eraseAllSavedData()
+        fuse2048Repository.eraseAllSavedData()
+        starVanguardRepository.eraseAllSavedData()
         customThemeStore.clearAll()
 
         val cleanRestore = HubBackupManager.mergeCloudBackupJson(
@@ -489,6 +578,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         ).getOrThrow()
         assertFalse(cleanRestore.mergedLocalProgress)
@@ -522,6 +615,10 @@ class HubUnitTest {
     @Test
     fun customGameOrderPersistsAndSurvivesBackup() = runTest {
         val customOrder = listOf(
+            GameRegistry.GAME_STARVANGUARD,
+            GameRegistry.GAME_FUSE2048,
+            GameRegistry.GAME_ORBSTRIKE,
+            GameRegistry.GAME_VIPERFLUX,
             GameRegistry.GAME_JUNGLEBLAST,
             GameRegistry.GAME_PACNOVA,
             GameRegistry.GAME_PRISMBREAK,
@@ -538,6 +635,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
 
@@ -551,6 +652,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         )
         assertEquals(customOrder, hubRepository.hubStateFlow.first().gameOrder)
@@ -623,6 +728,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore,
             pretty = false
         )
@@ -638,6 +747,10 @@ class HubUnitTest {
             prismRepository = prismRepository,
             pacNovaRepository = pacNovaRepository,
             jungleBlastRepository = jungleBlastRepository,
+            viperFluxRepository = viperFluxRepository,
+            orbStrikeRepository = orbStrikeRepository,
+            fuse2048Repository = fuse2048Repository,
+            starVanguardRepository = starVanguardRepository,
             customThemeStore = customThemeStore
         ).getOrThrow()
         assertEquals(games.size, restoreSummary.gamesRestored)

@@ -118,6 +118,39 @@ class SoundEngine {
         playTone(startFreq = start, endFreq = start * 1.18f, durationMs = 44, volume = 0.19f)
     }
 
+    fun playOrbShoot() {
+        val base = when (activeTimbre) {
+            SoundTimbre.CRYSTAL_GLASS -> 620f
+            SoundTimbre.ZEN_BAMBOO -> 440f
+            SoundTimbre.LOFI_CHILL, SoundTimbre.MODERN_SOFT -> 320f
+            else -> 480f
+        }
+        playTone(startFreq = base, endFreq = base * 1.42f, durationMs = 42, volume = 0.18f)
+    }
+
+    fun playOrbPop(combo: Int = 1) {
+        val c = combo.coerceIn(1, 6)
+        val root = 360f * (1f + (c - 1) * 0.12f)
+        playSequence(floatArrayOf(root, root * 1.25f, root * 1.5f), stepMs = 34, volume = 0.22f)
+    }
+
+    fun playTileMerge(power: Int) {
+        val step = power.coerceIn(1, 12)
+        val idx = (step - 1) % zenScale.size
+        val freq = zenScale[idx] * if (step > zenScale.size) 1.5f else 1f
+        playTone(startFreq = freq * 0.92f, endFreq = freq * 1.15f, durationMs = 58, volume = 0.22f)
+    }
+
+    fun playLaserFire() {
+        val base = when (activeTimbre) {
+            SoundTimbre.RETRO_SYNTH -> 760f
+            SoundTimbre.HYPER_PULSE -> 680f
+            SoundTimbre.LOFI_CHILL, SoundTimbre.MODERN_SOFT -> 460f
+            else -> 640f
+        }
+        playTone(startFreq = base, endFreq = base * 0.42f, durationMs = 46, volume = 0.17f)
+    }
+
     fun playBlockBlastClear(linesCleared: Int, combo: Int) {
         val count = linesCleared.coerceIn(1, 5)
         val clampedCombo = combo.coerceIn(1, 10)
